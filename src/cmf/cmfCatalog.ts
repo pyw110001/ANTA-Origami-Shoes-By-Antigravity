@@ -1,19 +1,22 @@
 import { FOLD_NAMES, readCmfManifest, type CmfAsset, type ShoeFold } from "./cmfProject.ts";
-import waterbombUrl from "./assets/super-a-waterbomb-02.glb?url&inline";
+import { registerCmfAssetUrl } from "./cmfAsset.ts";
+import waterbombUrl from "./assets/super-a-waterbomb-02.glb?url";
 import waterbombManifest from "./assets/super-a-waterbomb-02.json";
-import wideWaterbombUrl from "./assets/super-a-waterbomb-02-h112.glb?url&inline";
+import wideWaterbombUrl from "./assets/super-a-waterbomb-02-h112.glb?url";
 import wideWaterbombManifest from "./assets/super-a-waterbomb-02-h112.json";
-import miuraUrl from "./assets/super-a-miura-01.glb?url&inline";
+import miuraUrl from "./assets/super-a-miura-01.glb?url";
 import miuraManifest from "./assets/super-a-miura-01.json";
-import yoshimuraUrl from "./assets/super-a-yoshimura-01.glb?url&inline";
+import yoshimuraUrl from "./assets/super-a-yoshimura-01.glb?url";
 import yoshimuraManifest from "./assets/super-a-yoshimura-01.json";
-import previousWaterbombUrl from "./assets/super-a-waterbomb-01.glb?url&inline";
-import previousWaterbombManifest from "./assets/super-a-waterbomb-01.json";
-import oldAssemblyUrl from "./assets/super-a-whole-01.glb?url&inline";
-import oldAssemblyManifest from "./assets/super-a-whole-01.json";
 
-function loadAsset(manifest: unknown, url: string): CmfAsset {
-  return { manifest: readCmfManifest(manifest), glbBase64: url.slice(url.indexOf(",") + 1) };
+function loadAsset(manifestJson: unknown, url: string): CmfAsset {
+  const manifest = readCmfManifest(manifestJson);
+  if (url.startsWith("data:")) {
+    const comma = url.indexOf(",");
+    return { manifest, glbBase64: comma >= 0 ? url.slice(comma + 1) : "" };
+  }
+  registerCmfAssetUrl(manifest.sha256, url);
+  return { manifest, glbBase64: "" };
 }
 
 export interface FoldEntry {
@@ -30,9 +33,7 @@ export const FOLD_ENTRIES: readonly FoldEntry[] = [
 
 export const WIDE_WATERBOMB = loadAsset(wideWaterbombManifest, wideWaterbombUrl);
 
-export const CMF_ASSEMBLIES = [
+export const CMF_ASSEMBLIES: readonly CmfAsset[] = [
   ...FOLD_ENTRIES.map(entry => entry.asset),
   WIDE_WATERBOMB,
-  loadAsset(previousWaterbombManifest, previousWaterbombUrl),
-  loadAsset(oldAssemblyManifest, oldAssemblyUrl),
 ];

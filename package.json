@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
+    "build:offline": "tsc --noEmit && vite build --mode offline",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test tests/*.test.ts"
   },
@@ -13,7 +14,9 @@
     "node": ">=22.18.0"
   },
   "dependencies": {
+    "@gsap/react": "^2.1.2",
     "clipper-lib": "^6.4.2",
+    "gsap": "^3.15.1",
     "lucide-react": "^0.577.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

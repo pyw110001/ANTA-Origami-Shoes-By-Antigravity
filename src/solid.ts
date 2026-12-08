@@ -1,8 +1,8 @@
 import { clamp, RADIANS, REGION_CODE, type Point2, type Point3, type Region } from "./design.ts";
 import { soleOutline } from "./layout.ts";
 import type { Triangle } from "./lattice.ts";
-import { CARRIER, LOAD_RADIUS, OUTSOLE, PAD, SIDE_NAME, solidRegion, type BlockSettings, type BlockSide,
-  type LoadCase, type SolidDesign } from "./solidDesign.ts";
+import { blockZoneKey, CARRIER, LOAD_RADIUS, OUTSOLE, PAD, SIDE_NAME, solidRegion,
+  type BlockMorphology, type BlockSettings, type BlockSide, type LoadCase, type SolidDesign } from "./solidDesign.ts";
 import { MeshBuilder, meshBounds, type PartRole, type SolidPart } from "./solidMesh.ts";
 import { insetOutline } from "./trim.ts";
 import { bindMountedPart, carrierFacets, carrierPatch, facetsNear, fitMounts, seatAt, seatExtents,
@@ -22,6 +22,7 @@ export interface Block {
   id: string;
   side: BlockSide;
   region: Region;
+  morphology: BlockMorphology;
   center: Point2;
   anchor: Point2;
   mount: Mount;
@@ -36,6 +37,9 @@ export interface Block {
   rows: Station[];
   flatBottom: number;
   flatTop: number;
+  slashLeftTop?: readonly [number, number];
+  slashRightBot?: readonly [number, number];
+  denseCenter?: readonly [number, number];
 }
 
 export interface SolidModel {
@@ -134,8 +138,27 @@ function makeBlockDrafts(design: SolidDesign, yBounds: (x: number) => Station) {
         throw new Error(SIDE_NAME[side] + " " + id + " 的窗口或横向安装空间不足。调整孔宽、肋厚或鞋宽。");
       }
       counts[region]++;
-      drafts.push({ id, side, region, center: [x,(ys[bandA] + ys[bandB]) / 2], settings, length: xMax - xMin,
-        xMin, xMax, leftEnd, rightStart });
+      const morphology: BlockMorphology = design.zoneMorphology
+        ? design.zoneMorphology[blockZoneKey({ region, side })]
+        : "waterbomb";
+      const availWindow = rightStart - leftEnd;
+      let slashLeftTop: readonly [number, number] | undefined;
+      let slashRightBot: readonly [number, number] | undefined;
+      let denseCenter: readonly [number, number] | undefined;
+      if (morphology === "slash") {
+        const maxSlant = Math.max(0.8, (availWindow - 1.4) / 2);
+        const slant = snap(clamp(availWindow * 0.34, Math.min(1.8, maxSlant), Math.min(6.8, maxSlant)));
+        slashLeftTop = [snap(xMin + slant), snap(leftEnd + slant)];
+        slashRightBot = [snap(rightStart - slant), snap(xMax - slant)];
+      } else if (morphology === "dense") {
+        const midX = (leftEnd + rightStart) / 2;
+        const halfRib = clamp(settings.rib * 0.56, 1.25, Math.min(2.3, availWindow * 0.22));
+        denseCenter = [snap(midX - halfRib), snap(midX + halfRib)];
+      }
+      drafts.push({
+        id, side, region, morphology, center: [x,(ys[bandA] + ys[bandB]) / 2], settings, length: xMax - xMin,
+        xMin, xMax, leftEnd, rightStart, slashLeftTop, slashRightBot, denseCenter,
+      });
     }
   }
   return { counts, drafts };
@@ -161,7 +184,12 @@ export function buildSolid(design: SolidDesign): SolidModel {
   [Math.max(...outline.map(p => p[1])), Math.min(...outline.map(p => p[1]))].forEach(y => {
     xs.add(snap(outline.find(p => p[1] === y)![0]));
   });
-  drafts.flatMap(block => [block.xMin, block.leftEnd, block.rightStart, block.xMax]).forEach(x => xs.add(x));
+  drafts.flatMap(block => [
+    block.xMin, block.leftEnd, block.rightStart, block.xMax,
+    ...(block.slashLeftTop ?? []),
+    ...(block.slashRightBot ?? []),
+    ...(block.denseCenter ?? []),
+  ]).forEach(x => xs.add(x));
   const buildRows = () => [...xs].filter(x => x >= 0 && x <= length).sort((a,b) => a-b).map(yBounds);
   const initialRows=buildRows();
   const band=(rows: Station[],a:number,b:number):Point2[]=>[
@@ -199,7 +227,7 @@ export function buildSolid(design: SolidDesign): SolidModel {
       span:Math.max(...draft.rows.map(({x})=>upper(x)-lower(x))),
     }:seatExtents(carrierPatch(facets,lower,upper),mount.perimeter);
     const run=(seat.span-2*PAD)/2*Math.tan(draft.settings.angle*RADIANS);
-    if (!Number.isFinite(seat.lo) || draft.rightStart-draft.leftEnd-2*run<.55) {
+    if (!Number.isFinite(seat.lo) || (draft.morphology!=="solid" && draft.rightStart-draft.leftEnd-2*run<.55)) {
       throw new Error(draft.id+" 的初始孔壁净距不足 0.55 mm。增大孔宽或减小肋厚、肋角。");
     }
     return {...draft,center:mount.center,mount,facets,flatBottom:seat.lo,flatTop:seat.hi};
@@ -217,7 +245,10 @@ export function makeSolidLoad(model: SolidModel, kind: LoadCase, selected: Block
     candidates.reduce((best, block) => Math.abs(block.center[0] - x) < Math.abs(best.center[0] - x) ? block : best);
   if (kind === "sample") return { kind, block: selected, center: selected.center };
   if (kind === "heel") {
-    const block = nearest(length * .18, model.blocks.filter(item => item.side === "lateral"));
+    const lateral = model.blocks.filter(item => item.side === "lateral");
+    const block = lateral.find(item => item.id === "L-H1")
+      ?? lateral.find(item => item.region === "heel")
+      ?? nearest(length * .18, lateral);
     return { kind, block, center: station??block.anchor };
   }
   if (kind === "forefoot") {
@@ -256,6 +287,56 @@ function faceBetween(builder: MeshBuilder, a: Slice, b: Slice, c: Slice, d: Slic
   builder.quad(a[side], b[side], c[side], d[side], flip);
 }
 
+function stitchAlignedLeg(
+  builder: MeshBuilder,
+  layers: Slice[][],
+  end: (a: Slice, b: Slice, lowerX: boolean) => Triangle[],
+) {
+  const backFaces: Triangle[] = [];
+  const frontFaces: Triangle[] = [];
+  const len = layers[0].length;
+  for (let k = 0; k < layers.length - 1; k++) {
+    const low = layers[k], high = layers[k + 1];
+    for (let j = 0; j < len - 1; j++) {
+      faceBetween(builder, low[j], low[j + 1], high[j + 1], high[j], "lowY", false);
+      faceBetween(builder, low[j], low[j + 1], high[j + 1], high[j], "highY", true);
+    }
+    backFaces.push(...end(low[0], high[0], true));
+    frontFaces.push(...end(low[len - 1], high[len - 1], false));
+  }
+  return { backFaces, frontFaces };
+}
+
+function stitchDiagonalLeg(
+  builder: MeshBuilder,
+  botSlices: Slice[],
+  midPair: readonly [Slice, Slice],
+  topSlices: Slice[],
+  end: (a: Slice, b: Slice, lowerX: boolean) => Triangle[],
+) {
+  const [m0, m1] = midPair;
+  const p = botSlices.length - 1;
+  const q = topSlices.length - 1;
+  // lowY side wall (matches lowerPad->lowerHinge top edge L_k->L_{k+1} and upperHinge->upperPad bottom edge U_{k+1}->U_k)
+  for (let k = 0; k < p; k++) builder.triangle(m0.lowY, botSlices[k].lowY, botSlices[k + 1].lowY);
+  builder.triangle(m0.lowY, botSlices[p].lowY, m1.lowY);
+  builder.triangle(m0.lowY, m1.lowY, topSlices[0].lowY);
+  for (let k = 0; k < q; k++) builder.triangle(m1.lowY, topSlices[k + 1].lowY, topSlices[k].lowY);
+  // highY side wall (exact reverse winding)
+  for (let k = 0; k < p; k++) builder.triangle(m0.highY, botSlices[k + 1].highY, botSlices[k].highY);
+  builder.triangle(m0.highY, m1.highY, botSlices[p].highY);
+  builder.triangle(m0.highY, topSlices[0].highY, m1.highY);
+  for (let k = 0; k < q; k++) builder.triangle(m1.highY, topSlices[k].highY, topSlices[k + 1].highY);
+  // back & front end faces
+  const backFaces = [...end(botSlices[0], m0, true), ...end(m0, topSlices[0], true)];
+  const frontFaces = [...end(botSlices[p], m1, false), ...end(m1, topSlices[q], false)];
+  return { backFaces, frontFaces };
+}
+
+function tagPartMorphology(part: SolidPart, morphology: BlockMorphology): SolidPart {
+  return Object.assign(part, { morphology });
+}
+
 export function poseBlock(model: SolidModel, block: Block, load: SolidLoad, travel: number, sample = false, wallsOnly=false): BlockPose {
   const builder = new MeshBuilder();
   const [bandA, bandB] = LANE_BANDS[block.side];
@@ -263,6 +344,8 @@ export function poseBlock(model: SolidModel, block: Block, load: SolidLoad, trav
   const lowerPad: Slice[] = [], lowerHinge: Slice[] = [], upperHinge: Slice[] = [], upperPad: Slice[] = [];
   const ysAt = (row: Station) => [row.ys[bandA],row.ys[bandB]] as const;
   const rotated=block.mount.yaw!==0;
+  const morph = block.morphology ?? "waterbomb";
+  const padH = morph === "auxetic" ? Math.max(PAD, 1.8) : morph === "dense" ? Math.max(PAD, 1.7) : PAD;
   const shift = (x:number,y:number) => imposedOffset(load,travel,x,y);
   const patch = rotated ? carrierPatch(block.facets,model.lower,(x,y)=>model.upper(x)-shift(x,y)) : [];
   const rest = rotated && travel!==0 ? carrierPatch(block.facets,model.lower,model.upper) : patch;
@@ -281,11 +364,11 @@ export function poseBlock(model: SolidModel, block: Block, load: SolidLoad, trav
   for (const row of block.rows) {
     if (!stop) for (const y of ysAt(row)) {
       const [lo,hi]=limits(row.x,y);
-      if (hi-lo<=2*PAD+.02) stop=[...block.mount.xy(row.x,y),hi-PAD];
+      if (hi-lo<=2*padH+.02) stop=[...block.mount.xy(row.x,y),hi-padH];
     }
     lowerPad.push(makeSlice(row,lo=>rotated?0:sample?block.flatBottom:lo));
-    lowerHinge.push(makeSlice(row,(lo,hi)=>rotated?PAD/(hi-lo):lo+PAD));
-    upperHinge.push(makeSlice(row,(lo,hi)=>rotated?1-PAD/(hi-lo):hi-PAD));
+    lowerHinge.push(makeSlice(row,(lo,hi)=>rotated?padH/(hi-lo):lo+padH));
+    upperHinge.push(makeSlice(row,(lo,hi)=>rotated?1-padH/(hi-lo):hi-padH));
     upperPad.push(makeSlice(row,(_,hi)=>rotated?1:sample?block.flatTop+hi-model.upper(row.x):hi));
   }
 
@@ -294,68 +377,270 @@ export function poseBlock(model: SolidModel, block: Block, load: SolidLoad, trav
   const end = (a: Slice, b: Slice, lowerX: boolean) =>
     builder.quad(a.lowY,a.highY,b.highY,b.lowY,lowerX);
 
-  for (let i = 0; i < block.rows.length - 1; i++) {
+  const last = block.rows.length - 1;
+  const idxLeft = block.rows.findIndex(row => row.x === block.leftEnd);
+  const idxRight = block.rows.findIndex(row => row.x === block.rightStart);
+
+  // Determine which hinge intervals are open (occupied by legs) on bottom vs top pads
+  const slashLT = morph === "slash" && block.slashLeftTop
+    ? [block.rows.findIndex(r => r.x === block.slashLeftTop![0]), block.rows.findIndex(r => r.x === block.slashLeftTop![1])] as const
+    : null;
+  const slashRB = morph === "slash" && block.slashRightBot
+    ? [block.rows.findIndex(r => r.x === block.slashRightBot![0]), block.rows.findIndex(r => r.x === block.slashRightBot![1])] as const
+    : null;
+  const denseMid = morph === "dense" && block.denseCenter
+    ? [block.rows.findIndex(r => r.x === block.denseCenter![0]), block.rows.findIndex(r => r.x === block.denseCenter![1])] as const
+    : null;
+
+  const capLowerHinge = (i: number): boolean => {
+    if (morph === "solid") return false;
+    if (morph === "slash" && slashRB) {
+      return (i >= idxLeft && i < slashRB[0]) || i >= slashRB[1];
+    }
+    if (morph === "dense" && denseMid) {
+      return (i >= idxLeft && i < denseMid[0]) || (i >= denseMid[1] && i < idxRight);
+    }
+    return block.rows[i].x >= block.leftEnd && block.rows[i + 1].x <= block.rightStart;
+  };
+  const capUpperHinge = (i: number): boolean => {
+    if (morph === "solid") return false;
+    if (morph === "slash" && slashLT) {
+      return i < slashLT[0] || (i >= slashLT[1] && i < idxRight);
+    }
+    if (morph === "dense" && denseMid) {
+      return (i >= idxLeft && i < denseMid[0]) || (i >= denseMid[1] && i < idxRight);
+    }
+    return block.rows[i].x >= block.leftEnd && block.rows[i + 1].x <= block.rightStart;
+  };
+
+  for (let i = 0; i < last; i++) {
     across(lowerPad[i], lowerPad[i+1], true);
     across(upperPad[i], upperPad[i+1], false);
     faceBetween(builder, lowerPad[i],lowerPad[i+1],lowerHinge[i+1],lowerHinge[i],"lowY",false);
     faceBetween(builder, lowerPad[i],lowerPad[i+1],lowerHinge[i+1],lowerHinge[i],"highY",true);
     faceBetween(builder, upperHinge[i],upperHinge[i+1],upperPad[i+1],upperPad[i],"lowY",false);
     faceBetween(builder, upperHinge[i],upperHinge[i+1],upperPad[i+1],upperPad[i],"highY",true);
-    if (block.rows[i].x >= block.leftEnd && block.rows[i+1].x <= block.rightStart) {
-      across(lowerHinge[i],lowerHinge[i+1],false);
-      across(upperHinge[i],upperHinge[i+1],true);
-    }
+    if (capLowerHinge(i)) across(lowerHinge[i],lowerHinge[i+1],false);
+    if (capUpperHinge(i)) across(upperHinge[i],upperHinge[i+1],true);
   }
 
-  const last = block.rows.length - 1;
   end(lowerPad[0],lowerHinge[0],true);
   end(upperHinge[0],upperPad[0],true);
   end(lowerPad[last],lowerHinge[last],false);
   end(upperHinge[last],upperPad[last],false);
 
-  for (const sign of [1,-1] as const) {
-    const [from,to] = sign === 1
-      ? [0,block.rows.findIndex(row => row.x === block.leftEnd)]
-      : [block.rows.findIndex(row => row.x === block.rightStart),last];
-    const neutralX = (block.rows[from].x + block.rows[to].x) / 2;
-    const offsets = ysAt(model.yBounds(neutralX)).map(y => {
-      const [lo,hi]=limits(neutralX,y,true);
-      const h=hi-lo-2*PAD;
-      const run0=h/2*Math.tan(block.settings.angle*RADIANS);
-      const link=Math.hypot(h/2,run0);
-      const [a,b]=limits(neutralX,y);
-      const separation=Math.max(0,b-a-2*PAD);
-      return sign*Math.sqrt(Math.max(0,link*link-(separation/2)**2));
-    });
-    const knees = block.rows.slice(from,to+1).map((row, j) => {
-      const i = from + j;
-      const [lo,hi] = ysAt(row);
-      // The two recessed outer knees give each thick fold a different facet at the side wall.
-      const recess = sign === 1 ? 2.8 : 1.25;
+  if (morph === "solid") {
+    // Full solid conformal supercritical foam block — subtle sculpted lateral flow groove, zero cavity
+    const spanX = Math.max(1e-6, block.xMax - block.xMin);
+    const midRib = block.rows.map((row, i): Slice => {
+      const [loY, hiY] = ysAt(row);
+      const midY = (loY + hiY) / 2;
+      const [lo0, hi0] = limits(row.x, midY, true);
+      const [lo, hi] = limits(row.x, midY);
+      const comp = Math.max(0, (hi0 - lo0) - (hi - lo));
+      const u = clamp((row.x - block.xMin) / spanX, 0, 1);
+      const groove = Math.max(0, 1.15 * Math.sin(Math.PI * u) - comp * 0.10);
       return {
-        lowY: [row.x + offsets[0],lo + (block.side === "lateral" ? recess : 0),(lowerHinge[i].lowY[2] + upperHinge[i].lowY[2]) / 2],
-        highY: [row.x + offsets[1],hi - (block.side === "medial" ? recess : 0),(lowerHinge[i].highY[2] + upperHinge[i].highY[2]) / 2],
-      } satisfies Slice;
+        lowY: [row.x, loY + (block.side === "lateral" ? groove : 0), (lowerHinge[i].lowY[2] + upperHinge[i].lowY[2]) / 2],
+        highY: [row.x, hiY - (block.side === "medial" ? groove : 0), (lowerHinge[i].highY[2] + upperHinge[i].highY[2]) / 2],
+      };
     });
-    for (let i = from; i < to; i++) {
-      const a = knees[i-from], b = knees[i-from+1];
-      faceBetween(builder,lowerHinge[i],lowerHinge[i+1],b,a,"lowY",false);
-      faceBetween(builder,lowerHinge[i],lowerHinge[i+1],b,a,"highY",true);
-      faceBetween(builder,a,b,upperHinge[i+1],upperHinge[i],"lowY",false);
-      faceBetween(builder,a,b,upperHinge[i+1],upperHinge[i],"highY",true);
+    const { backFaces, frontFaces } = stitchAlignedLeg(builder, [lowerHinge, midRib, upperHinge], end);
+    walls[0].push(...backFaces);
+    walls[1].push(...frontFaces);
+  } else if (morph === "slash" && slashLT && slashRB) {
+    // 45° forward-leaning directional shear propulsion ribs (+X slant parallelogram window)
+    const legs = [
+      { botFrom: 0, botTo: idxLeft, topFrom: slashLT[0], topTo: slashLT[1], wallSlot: 0 as const },
+      { botFrom: slashRB[0], botTo: slashRB[1], topFrom: idxRight, topTo: last, wallSlot: 1 as const },
+    ];
+    for (const leg of legs) {
+      const botSlices = lowerHinge.slice(leg.botFrom, leg.botTo + 1);
+      const topSlices = upperHinge.slice(leg.topFrom, leg.topTo + 1);
+      const L0 = botSlices[0], Lp = botSlices[botSlices.length - 1];
+      const U0 = topSlices[0], Uq = topSlices[topSlices.length - 1];
+      const slant = U0.lowY[0] - L0.lowY[0];
+      const neutralX = (L0.lowY[0] + Lp.lowY[0] + U0.lowY[0] + Uq.lowY[0]) / 4;
+      const bows = ysAt(model.yBounds(neutralX)).map(y => {
+        const [lo0, hi0] = limits(neutralX, y, true);
+        const h0 = Math.max(1, hi0 - lo0 - 2 * padH);
+        const [lo, hi] = limits(neutralX, y);
+        const h = Math.max(0, hi - lo - 2 * padH);
+        const diagHalf = Math.hypot(h0 / 2, slant / 2);
+        const runNow = Math.sqrt(Math.max(0, diagHalf * diagHalf - (h / 2) ** 2));
+        const maxBow = Math.max(0.1, slant * 0.40);
+        return clamp(0.45 + Math.max(0, runNow - slant / 2), 0, maxBow);
+      });
+      const recess = leg.wallSlot === 0 ? 1.85 : 1.45;
+      const makeMid = (bSlice: Slice, tSlice: Slice): Slice => ({
+        lowY: [
+          clamp((bSlice.lowY[0] + tSlice.lowY[0]) / 2 + bows[0], block.xMin + 0.15, block.xMax - 0.15),
+          (bSlice.lowY[1] + tSlice.lowY[1]) / 2 + (block.side === "lateral" ? recess : 0),
+          (bSlice.lowY[2] + tSlice.lowY[2]) / 2,
+        ],
+        highY: [
+          clamp((bSlice.highY[0] + tSlice.highY[0]) / 2 + bows[1], block.xMin + 0.15, block.xMax - 0.15),
+          (bSlice.highY[1] + tSlice.highY[1]) / 2 - (block.side === "medial" ? recess : 0),
+          (bSlice.highY[2] + tSlice.highY[2]) / 2,
+        ],
+      });
+      const m0 = makeMid(L0, U0);
+      const m1 = makeMid(Lp, Uq);
+      const { backFaces, frontFaces } = stitchDiagonalLeg(builder, botSlices, [m0, m1], topSlices, end);
+      if (leg.wallSlot === 0) walls[0].push(...frontFaces);
+      else walls[1].push(...backFaces);
     }
-    for (const [index,flip] of [[from,true],[to,false]] as const) {
-      const joint = knees[index-from];
-      const faces = [...end(lowerHinge[index],joint,flip),...end(joint,upperHinge[index],flip)];
-      if (sign === 1 && !flip) walls[0].push(...faces);
-      if (sign === -1 && flip) walls[1].push(...faces);
+  } else if (morph === "auxetic") {
+    // Re-entrant butterfly/bow-tie molded foam cell (ATSSL ⑫) with true negative Poisson's ratio inward waist pinch
+    const halfWin = (block.rightStart - block.leftEnd) / 2;
+    const reentrantAngle = Math.max(block.settings.angle + 11, 33);
+    for (const sign of [1, -1] as const) {
+      const [from, to] = sign === 1 ? [0, idxLeft] : [idxRight, last];
+      const neutralX = (block.rows[from].x + block.rows[to].x) / 2;
+      const sideMetrics = ysAt(model.yBounds(neutralX)).map(y => {
+        const [lo0, hi0] = limits(neutralX, y, true);
+        const h0 = Math.max(1, hi0 - lo0 - 2 * padH);
+        const run0 = clamp((h0 / 2) * Math.tan(reentrantAngle * RADIANS), 1.8, Math.max(1.8, halfWin - 2.0));
+        const link = Math.hypot(h0 / 2, run0);
+        const [lo, hi] = limits(neutralX, y);
+        const separation = Math.max(0, hi - lo - 2 * padH);
+        const epsZ = clamp((h0 - separation) / h0, 0, 0.85);
+        const waistX = sign * Math.sqrt(Math.max(0, link * link - (separation / 2) ** 2));
+        return { waistX, epsZ };
+      });
+      const makeBand = (zFrac: number, xScale: number, yScale: number) =>
+        block.rows.slice(from, to + 1).map((row, j): Slice => {
+          const i = from + j;
+          const [loY, hiY] = ysAt(row);
+          const depthY = hiY - loY;
+          const eps = (sideMetrics[0].epsZ + sideMetrics[1].epsZ) / 2;
+          // True auxetic lateral contraction: both flanks pull INWARD toward block centerline under compression
+          const outerPinch = clamp((2.9 + eps * 3.8) * yScale, 0, depthY * 0.34);
+          const innerPinch = clamp((0.85 + eps * 2.1) * yScale, 0, depthY * 0.20);
+          const lowShiftY = block.side === "lateral" ? outerPinch : innerPinch;
+          const highShiftY = block.side === "medial" ? outerPinch : innerPinch;
+          return {
+            lowY: [
+              row.x + sideMetrics[0].waistX * xScale,
+              loY + lowShiftY,
+              mix(lowerHinge[i].lowY[2], upperHinge[i].lowY[2], zFrac),
+            ],
+            highY: [
+              row.x + sideMetrics[1].waistX * xScale,
+              hiY - highShiftY,
+              mix(lowerHinge[i].highY[2], upperHinge[i].highY[2], zFrac),
+            ],
+          };
+        });
+      const lowShoulder = makeBand(0.24, 0.42, 0.52);
+      const waist = makeBand(0.50, 1.0, 1.0);
+      const highShoulder = makeBand(0.76, 0.42, 0.52);
+      const { backFaces, frontFaces } = stitchAlignedLeg(
+        builder,
+        [lowerHinge.slice(from, to + 1), lowShoulder, waist, highShoulder, upperHinge.slice(from, to + 1)],
+        end,
+      );
+      if (sign === 1) walls[0].push(...frontFaces);
+      else walls[1].push(...backFaces);
+    }
+  } else if (morph === "dense" && denseMid) {
+    // Dual-pillar high-stability block with internal central vertical stiffening rib (HP4 twin compact windows)
+    const stiffAngle = Math.min(block.settings.angle * 0.55, 13);
+    // Outer twin pillars
+    for (const sign of [1, -1] as const) {
+      const [from, to] = sign === 1 ? [0, idxLeft] : [idxRight, last];
+      const neutralX = (block.rows[from].x + block.rows[to].x) / 2;
+      const offsets = ysAt(model.yBounds(neutralX)).map(y => {
+        const [lo0, hi0] = limits(neutralX, y, true);
+        const h0 = Math.max(1, hi0 - lo0 - 2 * padH);
+        const run0 = (h0 / 2) * Math.tan(stiffAngle * RADIANS);
+        const link = Math.hypot(h0 / 2, run0);
+        const [a, b] = limits(neutralX, y);
+        const separation = Math.max(0, b - a - 2 * padH);
+        return sign * Math.sqrt(Math.max(0, link * link - (separation / 2) ** 2));
+      });
+      const knees = block.rows.slice(from, to + 1).map((row, j): Slice => {
+        const i = from + j;
+        const [loY, hiY] = ysAt(row);
+        const recess = 1.15;
+        return {
+          lowY: [row.x + offsets[0], loY + (block.side === "lateral" ? recess : 0), (lowerHinge[i].lowY[2] + upperHinge[i].lowY[2]) / 2],
+          highY: [row.x + offsets[1], hiY - (block.side === "medial" ? recess : 0), (lowerHinge[i].highY[2] + upperHinge[i].highY[2]) / 2],
+        };
+      });
+      const { frontFaces } = stitchAlignedLeg(
+        builder,
+        [lowerHinge.slice(from, to + 1), knees, upperHinge.slice(from, to + 1)],
+        end,
+      );
+      if (sign === 1) walls[0].push(...frontFaces);
+    }
+    // Central vertical stiffening rib splitting cavity into two reinforced windows
+    const [midFrom, midTo] = denseMid;
+    const centerMid = block.rows.slice(midFrom, midTo + 1).map((row, j): Slice => {
+      const i = midFrom + j;
+      const [loY, hiY] = ysAt(row);
+      const midY = (loY + hiY) / 2;
+      const [lo0, hi0] = limits(row.x, midY, true);
+      const [lo, hi] = limits(row.x, midY);
+      const comp = Math.max(0, (hi0 - lo0) - (hi - lo));
+      const recess = Math.max(0.2, 0.9 - comp * 0.08);
+      return {
+        lowY: [row.x, loY + (block.side === "lateral" ? recess : 0), (lowerHinge[i].lowY[2] + upperHinge[i].lowY[2]) / 2],
+        highY: [row.x, hiY - (block.side === "medial" ? recess : 0), (lowerHinge[i].highY[2] + upperHinge[i].highY[2]) / 2],
+      };
+    });
+    const { backFaces: centerLeftFaces } = stitchAlignedLeg(
+      builder,
+      [lowerHinge.slice(midFrom, midTo + 1), centerMid, upperHinge.slice(midFrom, midTo + 1)],
+      end,
+    );
+    walls[1].push(...centerLeftFaces);
+  } else {
+    // Classic conformal Waterbomb twin-rib V-knee block (100% preserved baseline)
+    for (const sign of [1,-1] as const) {
+      const [from,to] = sign === 1 ? [0,idxLeft] : [idxRight,last];
+      const neutralX = (block.rows[from].x + block.rows[to].x) / 2;
+      const offsets = ysAt(model.yBounds(neutralX)).map(y => {
+        const [lo,hi]=limits(neutralX,y,true);
+        const h=hi-lo-2*PAD;
+        const run0=h/2*Math.tan(block.settings.angle*RADIANS);
+        const link=Math.hypot(h/2,run0);
+        const [a,b]=limits(neutralX,y);
+        const separation=Math.max(0,b-a-2*PAD);
+        return sign*Math.sqrt(Math.max(0,link*link-(separation/2)**2));
+      });
+      const knees = block.rows.slice(from,to+1).map((row, j) => {
+        const i = from + j;
+        const [lo,hi] = ysAt(row);
+        // The two recessed outer knees give each thick fold a different facet at the side wall.
+        const recess = sign === 1 ? 2.8 : 1.25;
+        return {
+          lowY: [row.x + offsets[0],lo + (block.side === "lateral" ? recess : 0),(lowerHinge[i].lowY[2] + upperHinge[i].lowY[2]) / 2],
+          highY: [row.x + offsets[1],hi - (block.side === "medial" ? recess : 0),(lowerHinge[i].highY[2] + upperHinge[i].highY[2]) / 2],
+        } satisfies Slice;
+      });
+      for (let i = from; i < to; i++) {
+        const a = knees[i-from], b = knees[i-from+1];
+        faceBetween(builder,lowerHinge[i],lowerHinge[i+1],b,a,"lowY",false);
+        faceBetween(builder,lowerHinge[i],lowerHinge[i+1],b,a,"highY",true);
+        faceBetween(builder,a,b,upperHinge[i+1],upperHinge[i],"lowY",false);
+        faceBetween(builder,a,b,upperHinge[i+1],upperHinge[i],"highY",true);
+      }
+      for (const [index,flip] of [[from,true],[to,false]] as const) {
+        const joint = knees[index-from];
+        const faces = [...end(lowerHinge[index],joint,flip),...end(joint,upperHinge[index],flip)];
+        if (sign === 1 && !flip) walls[0].push(...faces);
+        if (sign === -1 && flip) walls[1].push(...faces);
+      }
     }
   }
-  const shape=builder.closedPart(block.id,"block");
+
+  const shape = tagPartMorphology(builder.closedPart(block.id,"block"), morph);
   if (!rotated) return {part:shape,walls,stop};
   const oriented={...shape,points:shape.points.map(([x,y,t]):Point3=>[...block.mount.xy(x,y),t])};
   const posed=bindMountedPart(oriented,walls,patch,sample?[block.flatBottom,block.flatTop-travel]:undefined,wallsOnly);
-  return {...posed,stop};
+  return {part:tagPartMorphology(posed.part, morph),walls:posed.walls,stop};
 }
 
 type LayerPoint = (row: Station, channel: number, top: boolean) => Point3;

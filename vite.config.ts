@@ -2,9 +2,38 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { viteSingleFile } from "vite-plugin-singlefile";
 
-export default defineConfig({
-  base: "./",
-  plugins: [react(), viteSingleFile()],
-  server: { port: 4198, strictPort: true },
-  preview: { port: 4198, strictPort: true },
+export default defineConfig(({ mode }) => {
+  const offline = mode === "offline" || process.env.SINGLE_FILE === "1";
+
+  return {
+    base: "./",
+    plugins: offline ? [react(), viteSingleFile()] : [react()],
+    worker: {
+      format: "es",
+    },
+    build: offline
+      ? undefined
+      : {
+          rollupOptions: {
+            output: {
+              manualChunks(id) {
+                if (id.includes("node_modules/three") || id.includes("node_modules/three-mesh-bvh")) {
+                  return "vendor-three";
+                }
+                if (id.includes("node_modules/gsap") || id.includes("node_modules/@gsap")) {
+                  return "vendor-gsap";
+                }
+                if (id.includes("node_modules/react") || id.includes("node_modules/react-dom")) {
+                  return "vendor-react";
+                }
+                if (id.includes("node_modules/clipper-lib")) {
+                  return "vendor-geometry";
+                }
+              },
+            },
+          },
+        },
+    server: { port: 4198, strictPort: true },
+    preview: { port: 4198, strictPort: true },
+  };
 });

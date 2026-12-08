@@ -1,17 +1,77 @@
 import { useEffect, useRef, useState, type ChangeEvent, type Dispatch, type SetStateAction } from "react";
-import { Box, Camera, FileUp, RotateCcw } from "lucide-react";
+import {
+  ArrowLeftRight, ArrowRight, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, FileUp,
+  Lightbulb, Moon, Printer, Redo2, RotateCcw, Sun, Table2, Undo2, X,
+} from "lucide-react";
 import { download } from "../files.ts";
 import { WorkbenchShell, type WorkbenchBindings } from "../WorkbenchShell.tsx";
+import {
+  DURATION_FAST, EASE_OUT, Flip, gsap, prefersReducedMotion, useGSAP, useStageEnter,
+  type CmfRevealStage, type StudioLighting,
+} from "../motion/gsapSetup.ts";
 import { disposeAssetScene, loadCmfScene, readCmfAsset } from "./cmfAsset.ts";
 import {
-  CMF_VIEWS, FINISHES, KNIT_PRESETS, MATERIALS, VARIANT_IDS, attachSuperA, canAttachSuperA, FOLD_NAMES, shoeFold,
-  cmfMaterialsCsv, isUpperRegion, newCmfProject, variantTitle, writeCmfProject,
-  type CmfAsset, type CmfAssignment, type CmfProject, type CmfRegion,
-  type FinishPreset, type MaterialPreset, type VariantId,
+  CMF_PALETTE_PRESETS, CMF_VIEWS, DEFAULT_BRIDGE_FACET_COLOR, FINISHES, FOLD_NAMES, KNIT_PRESETS,
+  MATERIALS, UPPER_PATTERNS, VARIANT_IDS, applyPalettePreset, attachSuperA, canAttachSuperA,
+  cmfMaterialsCsv, defaultPatternRecipe, findPalettePreset, foldRegionLabel, isUpperRegion,
+  newCmfProject, shoeFold, variantTitle, writeCmfProject,
+  type BridgeFacetAccentOptions, type CmfAsset, type CmfAssignment, type CmfPaletteCategory,
+  type CmfPalettePresetId, type CmfPatternRecipe, type CmfProject, type CmfRegion, type CmfVariant,
+  type FinishPreset, type MaterialPreset, type UpperPatternId, type VariantId,
 } from "./cmfProject.ts";
 import type { FoldEntry } from "./cmfCatalog.ts";
 import { createCmfViewer, type CmfViewer } from "./cmfViewer.ts";
+import { mountProceduralSoleOnUpper, type ProceduralSolePayload } from "./proceduralBridge.ts";
 import "./cmf.css";
+
+const REVEAL_STAGES: readonly { id: CmfRevealStage; label: string }[] = [
+  { id: "sketch", label: "草图" },
+  { id: "solid", label: "实体" },
+  { id: "cmf", label: "CMF" },
+] as const;
+
+const STUDIO_LIGHTS: readonly { id: StudioLighting; label: string; icon: typeof Moon }[] = [
+  { id: "dark-rim", label: "暗黑", icon: Moon },
+  { id: "office", label: "办公", icon: Lightbulb },
+  { id: "daylight", label: "日光", icon: Sun },
+] as const;
+
+const FINISH_OPTIONS: readonly { id: FinishPreset; label: string }[] = [
+  { id: "matte", label: "哑光" },
+  { id: "satin", label: "缎面" },
+  { id: "gloss", label: "光面" },
+  { id: "frosted", label: "磨砂半透" },
+] as const;
+
+const PATTERN_OPTIONS: readonly { id: UpperPatternId; label: string; desc: string }[] = (
+  Object.keys(UPPER_PATTERNS) as UpperPatternId[]
+).map(id => ({ id, label: UPPER_PATTERNS[id].label, desc: UPPER_PATTERNS[id].desc }));
+
+type InspectorTab = "presets" | "appearance" | "craft";
+type PresetFilter = "all" | CmfPaletteCategory;
+
+const INSPECTOR_TABS: readonly { id: InspectorTab; label: string }[] = [
+  { id: "presets", label: `预设库 (${CMF_PALETTE_PRESETS.length})` },
+  { id: "appearance", label: "材质外观" },
+  { id: "craft", label: "工艺与 BOM" },
+] as const;
+
+const PRESET_FILTERS: readonly { id: PresetFilter; label: string }[] = [
+  { id: "all", label: `全部 ${CMF_PALETTE_PRESETS.length}` },
+  { id: "selected", label: "☑ 汇报入选" },
+  { id: "commuter", label: "通勤/量产" },
+  { id: "racing", label: "竞速/概念" },
+] as const;
+
+const MAX_HISTORY = 40;
+
+function cloneVariants(variants: Record<VariantId, CmfVariant>): Record<VariantId, CmfVariant> {
+  return structuredClone(variants);
+}
+
+function finishShortLabel(finish: FinishPreset): string {
+  return FINISH_OPTIONS.find(item => item.id === finish)?.label ?? FINISHES[finish].label;
+}
 
 function ColorInput({ color, onChange, label = "颜色" }: {
   color: string; onChange: (color: string) => void; label?: string;
@@ -24,7 +84,7 @@ function ColorInput({ color, onChange, label = "颜色" }: {
       setDraft({ fromColor: value, value });
       onChange(value);
     }}/>
-    <input aria-label={label + " HEX"} maxLength={7} spellCheck={false} value={text}
+    <input aria-label={label + " HEX"} maxLength={7} spellCheck={false} value={text.toUpperCase()}
       onChange={event => {
         const value = event.target.value;
         const valid = /^#[a-f\d]{6}$/i.test(value);
@@ -35,10 +95,12 @@ function ColorInput({ color, onChange, label = "颜色" }: {
 }
 
 function firstRegion(regions: CmfRegion[]) {
-  return regions.find(isUpperRegion) ?? regions[0];
+  return regions.find(item => item.id === "midsole.folds" || item.id === "midsole.heel")
+    ?? regions.find(isUpperRegion)
+    ?? regions[0];
 }
 
-function Slider({ label, value, onChange, min = 0, max = 1, step = .01, display }: {
+function Slider({ label, value, onChange, min = 0, max = 1, step = 0.01, display }: {
   label: string; value: number; onChange: (number: number) => void;
   min?: number; max?: number; step?: number; display?: string;
 }) {
@@ -54,72 +116,22 @@ function ProcessToggle({ enabled, label, onChange }: {
 }) {
   return <label className="cmf-process-toggle">
     <input type="checkbox" checked={enabled} onChange={event => onChange(event.target.checked)} />
-    {label}
+    <span>{label}</span>
   </label>;
 }
 
-function MaterialEditor({ region, assignment, stableKey, edit }: {
-  region: CmfRegion; assignment: CmfAssignment; stableKey: string; edit: (change: Partial<CmfAssignment>) => void;
-}) {
-  const { knit, film, print } = assignment;
-  const trim = region.kind === "trim";
-  return <>
-    <fieldset className="cmf-fields">
-      <legend>{knit ? "配色与织纹" : "外观预览"}</legend>
-      <div className="cmf-field">{isUpperRegion(region) ? "基础配色" : "颜色"}
-        <ColorInput key={stableKey + "/base"} color={assignment.color} onChange={color => edit({ color })} />
-      </div>
-      {!trim && <label className="cmf-field">{knit ? "织纹类型" : "材质"}
-        <select aria-label={knit ? "织纹类型" : "材质"} value={assignment.material} onChange={event => {
-          const material = event.target.value as MaterialPreset;
-          edit({ material, repeatMm: MATERIALS[material].repeatMm });
-        }}>
-          {(knit ? KNIT_PRESETS : ["foam", "weave", "rubber", "film"] as const).map(id =>
-            <option key={id} value={id}>{MATERIALS[id].label}</option>)}
-        </select>
-      </label>}
-      {!trim && MATERIALS[assignment.material].bump > 0 && <Slider
-        label={knit ? "织纹周期" : "纹理周期"} min={1} max={20} step={0.5} value={assignment.repeatMm}
-        display={assignment.repeatMm.toFixed(1) + " mm"} onChange={repeatMm => edit({ repeatMm })} />}
-      {knit ? <>
-        <Slider label="织纹方向" min={-180} max={180} step={1} value={knit.directionDeg}
-          display={knit.directionDeg + "°"} onChange={directionDeg => edit({ knit: { ...knit, directionDeg } })} />
-        <Slider label="织纹凹凸" value={knit.relief} onChange={relief => edit({ knit: { ...knit, relief } })} />
-      </> : <label className="cmf-field">表面效果
-        <select aria-label="表面效果" value={assignment.finish}
-          onChange={event => edit({ finish: event.target.value as FinishPreset })}>
-          {Object.entries(FINISHES).map(([id, finish]) => <option key={id} value={id}>{finish.label}</option>)}
-        </select>
-      </label>}
-    </fieldset>
-    {film && <fieldset className="cmf-fields">
-      <legend>覆膜</legend>
-      <ProcessToggle label="启用覆膜" enabled={film.enabled} onChange={enabled => edit({ film: { ...film, enabled } })} />
-      {film.enabled && <>
-        <div className="cmf-field">覆膜罩色
-          <ColorInput key={stableKey + "/film"} label="覆膜罩色" color={film.tint}
-            onChange={tint => edit({ film: { ...film, tint } })}/>
-        </div>
-        <Slider label="覆膜罩色强度" value={film.strength} onChange={strength => edit({ film: { ...film, strength } })}/>
-        <Slider label="覆膜光泽" value={film.gloss} onChange={gloss => edit({ film: { ...film, gloss } })}/>
-      </>}
-    </fieldset>}
-    {print && <fieldset className="cmf-fields">
-      <legend>胶印</legend>
-      <ProcessToggle label="启用胶印" enabled={print.enabled} onChange={enabled => edit({ print: { ...print, enabled } })} />
-      {print.enabled && <>
-        <div className="cmf-field">胶印颜色
-          <ColorInput key={stableKey + "/print"} label="胶印颜色" color={print.color}
-            onChange={color => edit({ print: { ...print, color } })}/>
-        </div>
-        <Slider label="胶印光泽" value={print.gloss} onChange={gloss => edit({ print: { ...print, gloss } })}/>
-        <Slider label="胶印凸感" value={print.relief} onChange={relief => edit({ print: { ...print, relief } })}/>
-      </>}
-    </fieldset>}
-  </>;
-}
-
-export function CmfWorkbench({ project, onProject, bindings, assemblies, forms, onChooseForm, initialRegion, initialVariant }: {
+export function CmfWorkbench({
+  project,
+  onProject,
+  bindings,
+  assemblies,
+  forms,
+  onChooseForm,
+  initialRegion,
+  initialVariant,
+  proceduralSole,
+  proceduralRevision = 0,
+}: {
   project: CmfProject;
   onProject: Dispatch<SetStateAction<CmfProject>>;
   bindings: WorkbenchBindings;
@@ -128,19 +140,61 @@ export function CmfWorkbench({ project, onProject, bindings, assemblies, forms, 
   onChooseForm: (asset: CmfAsset) => void;
   initialRegion?: string;
   initialVariant?: VariantId;
+  proceduralSole?: ProceduralSolePayload | null;
+  proceduralRevision?: number;
 }) {
   const [selection, setSelection] = useState({
-    variant: initialVariant ?? "A", region: initialRegion ?? firstRegion(project.asset.manifest.regions).id,
+    variant: initialVariant ?? "A",
+    region: initialRegion ?? firstRegion(project.asset.manifest.regions).id,
   });
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("presets");
+  const [presetFilter, setPresetFilter] = useState<PresetFilter>("all");
+  const [revealStage, setRevealStage] = useState<CmfRevealStage>("cmf");
+  const [lighting, setLighting] = useState<StudioLighting>("dark-rim");
   const [importing, setImporting] = useState(false);
   const [shapeAsset, setShapeAsset] = useState<CmfAsset | null>(null);
+  const [useProcedural, setUseProcedural] = useState(Boolean(proceduralSole));
+  const [bridgeAccent, setBridgeAccent] = useState<BridgeFacetAccentOptions>({
+    enabled: false,
+    facetIndex: 0,
+    color: DEFAULT_BRIDGE_FACET_COLOR,
+  });
+  const [bridgeFacetCount, setBridgeFacetCount] = useState(0);
+  const [dustShield, setDustShield] = useState(false);
+  const [forceFlow, setForceFlow] = useState(false);
+  const [techPackSheet, setTechPackSheet] = useState<{ url: string; blob: Blob } | null>(null);
   const [state, setState] = useState<{ key: string; error?: string } | null>(null);
+  const [history, setHistory] = useState<{
+    assetSha: string;
+    past: Record<VariantId, CmfVariant>[];
+    future: Record<VariantId, CmfVariant>[];
+  }>(() => ({ assetSha: project.asset.manifest.sha256, past: [], future: [] }));
+
+  const workbenchRef = useRef<HTMLDivElement>(null);
+  const revealBarRef = useRef<HTMLDivElement>(null);
+  const variantSwitchRef = useRef<HTMLDivElement>(null);
+  const inspectorTabRef = useRef<HTMLDivElement>(null);
+  const tabBodyRef = useRef<HTMLDivElement>(null);
+  const bomDialogRef = useRef<HTMLDialogElement>(null);
+  const techPackDialogRef = useRef<HTMLDialogElement>(null);
+  const revealFlipRef = useRef<Flip.FlipState | null>(null);
+  const variantFlipRef = useRef<Flip.FlipState | null>(null);
+  const inspectorTabFlipRef = useRef<Flip.FlipState | null>(null);
+  const lastHistoryPushRef = useRef<{ key: string; at: number }>({ key: "", at: 0 });
+
   const viewport = useRef<HTMLDivElement>(null);
   const viewer = useRef<CmfViewer | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const importRequest = useRef(0);
   const current = useRef(project);
   current.current = project;
+  const displaySettings = useRef({ revealStage, lighting, bridgeAccent, dustShield, forceFlow });
+  displaySettings.current = { revealStage, lighting, bridgeAccent, dustShield, forceFlow };
+  const handlersRef = useRef({
+    pick: (_variant: VariantId, _region: string) => {},
+    undo: () => {},
+    redo: () => {},
+  });
 
   const { asset } = project;
   const { manifest } = asset;
@@ -148,25 +202,143 @@ export function CmfWorkbench({ project, onProject, bindings, assemblies, forms, 
   const whole = manifest.version === 2;
   const fold = shoeFold(manifest);
   const compareForms = shapeAsset === asset;
-  const previewKey = compareForms ? "forms" : manifest.sha256;
+  const proceduralActive = Boolean(useProcedural && proceduralSole && !compareForms);
+  const previewKey = compareForms
+    ? "forms"
+    : proceduralActive
+      ? `procedural:${proceduralRevision}:${manifest.sha256}`
+      : manifest.sha256;
   const compatibleAssembly = assemblies.find(assembly => canAttachSuperA(project, assembly));
   const region = manifest.regions.find(item => item.id === selection.region) ?? firstRegion(manifest.regions);
-  const showingUpper = isUpperRegion(region);
-  const displayedRegions = manifest.regions.filter(item => isUpperRegion(item) === showingUpper);
-  const prefix = (whole ? "super-a-cmf-" : "water-bomb-cmf-") + manifest.revision;
-  const title = compareForms ? "SUPER A 三款形态对照" : whole ?
-    (fold ? "SUPER A " + FOLD_NAMES[fold] + "整鞋对比" : "SUPER A 整鞋对比") : "鞋底方案对比";
+  const soleRegions = manifest.regions.filter(item => !isUpperRegion(item));
+  const upperRegions = manifest.regions.filter(isUpperRegion);
+  const craftRegion = manifest.regions.find(item => Boolean(item.filmNodes || item.printNodes));
+  const prefix = (proceduralActive ? "super-a-procedural-" : whole ? "super-a-cmf-" : "water-bomb-cmf-") + manifest.revision;
+  const title = compareForms
+    ? "SUPER A 三款形态对照"
+    : proceduralActive
+      ? `SUPER A · 参数化中底 (${proceduralSole!.label})`
+      : whole
+        ? (fold ? "SUPER A " + FOLD_NAMES[fold] + "整鞋对比" : "SUPER A 整鞋对比")
+        : "鞋底方案对比";
   const variant = selection.variant;
   const recipe = project.variants[variant];
+  const patternRecipe = recipe.patternRecipe ?? defaultPatternRecipe(variant);
   const assignment = recipe.assignments[region.id];
+  const assignmentA = project.variants.A.assignments[region.id];
+  const assignmentB = project.variants.B.assignments[region.id];
   const ready = state?.key === previewKey && !state.error;
   const error = state?.key === previewKey ? state.error : undefined;
 
+  const activeHistory = history.assetSha === manifest.sha256
+    ? history
+    : { assetSha: manifest.sha256, past: [], future: [] };
+  const canUndo = activeHistory.past.length > 0;
+  const canRedo = activeHistory.future.length > 0;
+
+  const regionLabel = (item: CmfRegion) => foldRegionLabel(fold, item.id, item.label);
+  const activeRegionLabel = regionLabel(region);
+  const stableKey = variant + "/" + region.id + "/" + manifest.sha256;
+  const isTrim = region.kind === "trim";
+  const hasBump = !isTrim && MATERIALS[assignment.material].bump > 0;
+
+  // Staggered studio panel entrance via shared useStageEnter
+  useStageEnter(workbenchRef, [manifest.sha256, compareForms]);
+
+  // GSAP contextSafe micro-feedback helper for buttons & swatches
+  const { contextSafe } = useGSAP({ scope: workbenchRef });
+  const pulseElement = contextSafe((target: HTMLElement | null) => {
+    if (!target || prefersReducedMotion()) return;
+    gsap.fromTo(
+      target,
+      { scale: 0.95 },
+      { scale: 1, duration: DURATION_FAST, ease: EASE_OUT, clearProps: "transform" },
+    );
+  });
+
+  // GSAP Flip sliding active pill for 3-Stage Peek
+  useGSAP(() => {
+    const flipState = revealFlipRef.current;
+    revealFlipRef.current = null;
+    if (!flipState || prefersReducedMotion()) return;
+    const pill = revealBarRef.current?.querySelector<HTMLElement>(".cmf-pill-indicator");
+    if (!pill) return;
+    Flip.from(flipState, {
+      targets: pill,
+      duration: DURATION_FAST,
+      ease: EASE_OUT,
+      simple: true,
+      prune: true,
+    });
+  }, { scope: workbenchRef, dependencies: [revealStage] });
+
+  // GSAP Flip sliding active pill for Variant A/B switch
+  useGSAP(() => {
+    const flipState = variantFlipRef.current;
+    variantFlipRef.current = null;
+    if (!flipState || prefersReducedMotion()) return;
+    const pill = variantSwitchRef.current?.querySelector<HTMLElement>(".cmf-pill-indicator");
+    if (!pill) return;
+    Flip.from(flipState, {
+      targets: pill,
+      duration: DURATION_FAST,
+      ease: EASE_OUT,
+      simple: true,
+      prune: true,
+    });
+  }, { scope: workbenchRef, dependencies: [variant] });
+
+  // GSAP Flip sliding active pill for Inspector Tab Switcher
+  useGSAP(() => {
+    const flipState = inspectorTabFlipRef.current;
+    inspectorTabFlipRef.current = null;
+    if (!flipState || prefersReducedMotion()) return;
+    const pill = inspectorTabRef.current?.querySelector<HTMLElement>(".cmf-pill-indicator");
+    if (!pill) return;
+    Flip.from(flipState, {
+      targets: pill,
+      duration: DURATION_FAST,
+      ease: EASE_OUT,
+      simple: true,
+      prune: true,
+    });
+  }, { scope: workbenchRef, dependencies: [inspectorTab] });
+
+  // Compositor-only transition when switching inspector tab or active region
+  useGSAP(() => {
+    const el = tabBodyRef.current;
+    if (!el || prefersReducedMotion()) return;
+    gsap.fromTo(
+      el,
+      { opacity: 0.72, y: 4 },
+      { opacity: 1, y: 0, duration: DURATION_FAST * 0.8, ease: EASE_OUT, clearProps: "transform,opacity" },
+    );
+  }, { scope: workbenchRef, dependencies: [inspectorTab, variant, region.id] });
+
   useEffect(() => () => { importRequest.current++; }, []);
+
+  useEffect(() => {
+    if (proceduralSole && proceduralRevision > 0) {
+      setShapeAsset(null);
+      setUseProcedural(true);
+    }
+  }, [proceduralSole, proceduralRevision]);
+
+  useEffect(() => {
+    return () => {
+      if (techPackSheet) URL.revokeObjectURL(techPackSheet.url);
+    };
+  }, [techPackSheet]);
+
   useEffect(() => {
     let live = true;
     setState(null);
-    const assets = compareForms ? forms.map(form => form.asset) : [asset];
+    const baseUpperAsset = forms[0]?.asset ?? asset;
+    const assets = compareForms
+      ? forms.map(form => form.asset)
+      : proceduralActive
+        ? [baseUpperAsset]
+        : [asset];
     Promise.allSettled(assets.map(loadCmfScene)).then(results => {
       const scenes = results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
       if (!live || !viewport.current) {
@@ -175,19 +347,44 @@ export function CmfWorkbench({ project, onProject, bindings, assemblies, forms, 
       }
       try {
         for (const result of results) if (result.status === "rejected") throw result.reason;
-        viewer.current = createCmfViewer(viewport.current, compareForms ? {
+        let primaryScene = scenes[0];
+        if (proceduralActive && proceduralSole) {
+          primaryScene = mountProceduralSoleOnUpper(scenes[0], proceduralSole.parts);
+          disposeAssetScene(scenes[0]);
+        }
+        const formsBaseline = compareForms ? newCmfProject(forms[0].asset).variants.A : null;
+        const created = createCmfViewer(viewport.current, compareForms && formsBaseline ? {
           kind: "forms",
           entries: forms.map(({ label, asset }, i) => ({ label, revision: asset.manifest.revision, scene: scenes[i] })),
-          assignments: newCmfProject(forms[0].asset).variants.A.assignments,
+          assignments: formsBaseline.assignments,
+          patternRecipe: formsBaseline.patternRecipe,
         } : {
           kind: "cmf",
-          scene: scenes[0],
-          onPick: (variant, region) => setSelection({ variant, region }),
+          scene: primaryScene,
+          onPick: (pickedVariant, pickedRegion) => handlersRef.current.pick(pickedVariant, pickedRegion),
         }, current.current);
+        viewer.current = created;
+        const cfg = displaySettings.current;
+        if (cfg.lighting !== "dark-rim") {
+          created.setLighting(cfg.lighting, { instant: true });
+        }
+        if (cfg.revealStage !== "cmf") {
+          created.setRevealStage(cfg.revealStage, { instant: true });
+        }
+        setBridgeFacetCount(created.getBridgeFacetCount());
+        if (cfg.bridgeAccent.enabled) {
+          created.setBridgeFacetAccent(cfg.bridgeAccent);
+        }
+        if (cfg.dustShield) {
+          created.setDustShield(true);
+        }
+        if (cfg.forceFlow) {
+          created.setForceFlow(true);
+        }
         setState({ key: previewKey });
-      } catch (error) {
+      } catch (err) {
         scenes.forEach(disposeAssetScene);
-        setState({ key: previewKey, error: error instanceof Error ? error.message : "无法载入分区模型。" });
+        setState({ key: previewKey, error: err instanceof Error ? err.message : "无法载入分区模型。" });
       }
     });
     return () => {
@@ -195,16 +392,222 @@ export function CmfWorkbench({ project, onProject, bindings, assemblies, forms, 
       viewer.current?.dispose();
       viewer.current = null;
     };
-  }, [asset, compareForms, forms, previewKey]);
-  useEffect(() => viewer.current?.update(project), [project]);
+  }, [asset, compareForms, forms, previewKey, proceduralActive, proceduralSole]);
+
+  useEffect(() => {
+    viewer.current?.update(project);
+  }, [project]);
+
+  useEffect(() => {
+    viewer.current?.setRevealStage(revealStage);
+  }, [revealStage]);
+
+  useEffect(() => {
+    viewer.current?.setLighting(lighting);
+  }, [lighting]);
+
+  useEffect(() => {
+    viewer.current?.setBridgeFacetAccent(bridgeAccent);
+  }, [bridgeAccent]);
+
+  useEffect(() => {
+    viewer.current?.setDustShield(dustShield);
+  }, [dustShield]);
+
+  useEffect(() => {
+    viewer.current?.setForceFlow(forceFlow);
+  }, [forceFlow]);
+
+  // Keyboard shortcuts for Undo (Ctrl/Cmd+Z) and Redo (Ctrl/Cmd+Shift+Z or Ctrl+Y)
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (compareForms) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) {
+        return;
+      }
+      const mod = event.ctrlKey || event.metaKey;
+      if (!mod) return;
+      const key = event.key.toLowerCase();
+      if (key === "z" && !event.shiftKey) {
+        event.preventDefault();
+        handlersRef.current.undo();
+      } else if ((key === "z" && event.shiftKey) || key === "y") {
+        event.preventDefault();
+        handlersRef.current.redo();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [compareForms]);
+
+  function captureVariantFlip() {
+    if (prefersReducedMotion()) {
+      variantFlipRef.current = null;
+      return;
+    }
+    const pill = variantSwitchRef.current?.querySelector<HTMLElement>(".cmf-pill-indicator");
+    variantFlipRef.current = pill ? Flip.getState(pill) : null;
+  }
+
+  function selectInspectorTab(nextTab: InspectorTab) {
+    if (nextTab === inspectorTab) return;
+    if (!prefersReducedMotion()) {
+      const pill = inspectorTabRef.current?.querySelector<HTMLElement>(".cmf-pill-indicator");
+      inspectorTabFlipRef.current = pill ? Flip.getState(pill) : null;
+    } else {
+      inspectorTabFlipRef.current = null;
+    }
+    setInspectorTab(nextTab);
+  }
+
+  function selectVariantAndRegion(nextVariant: VariantId, nextRegion?: string) {
+    if (nextVariant !== selection.variant) captureVariantFlip();
+    setSelection(prev => ({
+      variant: nextVariant,
+      region: nextRegion ?? prev.region,
+    }));
+  }
+
+  function selectRevealStage(nextStage: CmfRevealStage) {
+    if (nextStage === revealStage) return;
+    if (!prefersReducedMotion()) {
+      const pill = revealBarRef.current?.querySelector<HTMLElement>(".cmf-pill-indicator");
+      revealFlipRef.current = pill ? Flip.getState(pill) : null;
+    } else {
+      revealFlipRef.current = null;
+    }
+    setRevealStage(nextStage);
+  }
+
+  function pushHistory(coalesceKey?: string) {
+    const now = Date.now();
+    if (coalesceKey && lastHistoryPushRef.current.key === coalesceKey && now - lastHistoryPushRef.current.at < 450) {
+      lastHistoryPushRef.current.at = now;
+      return;
+    }
+    lastHistoryPushRef.current = { key: coalesceKey ?? "", at: now };
+    const snapshot = cloneVariants(current.current.variants);
+    const sha = current.current.asset.manifest.sha256;
+    setHistory(prev => {
+      const basePast = prev.assetSha === sha ? prev.past : [];
+      const nextPast = [...basePast, snapshot].slice(-MAX_HISTORY);
+      return { assetSha: sha, past: nextPast, future: [] };
+    });
+  }
+
+  function undo(buttonEl?: HTMLElement | null) {
+    const sha = current.current.asset.manifest.sha256;
+    if (history.assetSha !== sha || history.past.length === 0) return;
+    const previous = history.past[history.past.length - 1];
+    const currentSnapshot = cloneVariants(current.current.variants);
+    setHistory(prev => ({
+      assetSha: sha,
+      past: prev.past.slice(0, -1),
+      future: [currentSnapshot, ...prev.future].slice(0, MAX_HISTORY),
+    }));
+    onProject(prev => ({ ...prev, variants: cloneVariants(previous) }));
+    pulseElement(buttonEl ?? null);
+  }
+
+  function redo(buttonEl?: HTMLElement | null) {
+    const sha = current.current.asset.manifest.sha256;
+    if (history.assetSha !== sha || history.future.length === 0) return;
+    const next = history.future[0];
+    const currentSnapshot = cloneVariants(current.current.variants);
+    setHistory(prev => ({
+      assetSha: sha,
+      past: [...prev.past, currentSnapshot].slice(-MAX_HISTORY),
+      future: prev.future.slice(1),
+    }));
+    onProject(prev => ({ ...prev, variants: cloneVariants(next) }));
+    pulseElement(buttonEl ?? null);
+  }
 
   function edit(change: Partial<CmfAssignment>) {
-    onProject(current => {
-      const active = current.variants[variant];
-      return { ...current, variants: { ...current.variants, [variant]: {
-        ...active, assignments: { ...active.assignments, [region.id]: { ...active.assignments[region.id], ...change } },
-      } } };
+    pushHistory(`edit:${variant}:${region.id}:${Object.keys(change).sort().join(",")}`);
+    onProject(prev => {
+      const active = prev.variants[variant];
+      return {
+        ...prev,
+        variants: {
+          ...prev.variants,
+          [variant]: {
+            ...active,
+            assignments: { ...active.assignments, [region.id]: { ...active.assignments[region.id], ...change } },
+          },
+        },
+      };
     });
+  }
+
+  function editPattern(change: Partial<CmfPatternRecipe>) {
+    pushHistory(`pattern:${variant}:${Object.keys(change).sort().join(",")}`);
+    onProject(prev => {
+      const active = prev.variants[variant];
+      const baseRecipe = active.patternRecipe ?? defaultPatternRecipe(variant);
+      return {
+        ...prev,
+        variants: {
+          ...prev.variants,
+          [variant]: {
+            ...active,
+            patternRecipe: { ...baseRecipe, ...change },
+          },
+        },
+      };
+    });
+  }
+
+  function applyPreset(presetId: CmfPalettePresetId, buttonEl: HTMLElement) {
+    const preset = findPalettePreset(presetId);
+    if (!preset) return;
+    pushHistory();
+    onProject(prev => ({
+      ...prev,
+      variants: {
+        ...prev.variants,
+        [variant]: applyPalettePreset(prev.variants[variant], presetId, fold),
+      },
+    }));
+    if (preset.bridgeAccentColor) {
+      setBridgeAccent(prev => ({ ...prev, color: preset.bridgeAccentColor! }));
+    }
+    if (preset.recommendedDustShield !== undefined) {
+      setDustShield(preset.recommendedDustShield);
+    }
+    pulseElement(buttonEl);
+    bindings.setNotice({ text: `方案 ${variant} 已套用「${preset.name}」(${preset.sourceTag})。` });
+  }
+
+  function copyAtoB(buttonEl: HTMLElement) {
+    pushHistory();
+    onProject(prev => ({
+      ...prev,
+      variants: {
+        ...prev.variants,
+        B: {
+          ...prev.variants.B,
+          assignments: structuredClone(prev.variants.A.assignments),
+          patternRecipe: structuredClone(prev.variants.A.patternRecipe ?? defaultPatternRecipe("A")),
+        },
+      },
+    }));
+    pulseElement(buttonEl);
+    bindings.setNotice({ text: "已将方案 A 的全部配色与工艺复制到方案 B。" });
+  }
+
+  function swapAB(buttonEl: HTMLElement) {
+    pushHistory();
+    onProject(prev => ({
+      ...prev,
+      variants: {
+        A: structuredClone(prev.variants.B),
+        B: structuredClone(prev.variants.A),
+      },
+    }));
+    pulseElement(buttonEl);
+    bindings.setNotice({ text: "已互换方案 A 与方案 B。" });
   }
 
   async function importAsset(event: ChangeEvent<HTMLInputElement>) {
@@ -214,15 +617,15 @@ export function CmfWorkbench({ project, onProject, bindings, assemblies, forms, 
     const request = ++importRequest.current;
     setImporting(true);
     try {
-      const asset = await readCmfAsset(files);
+      const loadedAsset = await readCmfAsset(files);
       if (request !== importRequest.current) return;
       setShapeAsset(null);
-      onProject(newCmfProject(asset));
-      setSelection({ variant: "A", region: firstRegion(asset.manifest.regions).id });
-      bindings.setNotice({ text: "已导入几何 " + asset.manifest.revision + "，并载入默认配色。" });
-    } catch (error) {
+      onProject(newCmfProject(loadedAsset));
+      setSelection({ variant: "A", region: firstRegion(loadedAsset.manifest.regions).id });
+      bindings.setNotice({ text: "已导入几何 " + loadedAsset.manifest.revision + "，并载入默认配色。" });
+    } catch (err) {
       if (request === importRequest.current) {
-        bindings.setNotice({ error: true, text: error instanceof Error ? error.message : "无法导入材质分区资产。" });
+        bindings.setNotice({ error: true, text: err instanceof Error ? err.message : "无法导入材质分区资产。" });
       }
     } finally {
       if (request === importRequest.current) setImporting(false);
@@ -235,6 +638,11 @@ export function CmfWorkbench({ project, onProject, bindings, assemblies, forms, 
     bindings.setNotice({ text: "已保存 A/B 方案和 GLB，可离线重开。" });
   }
 
+  function exportCsv() {
+    download(prefix + "-materials.csv", cmfMaterialsCsv(project), "text/csv;charset=utf-8");
+    bindings.setNotice({ text: "已导出两套方案的分区用料表。" });
+  }
+
   async function exportComparison() {
     if (!viewer.current) return;
     try {
@@ -242,174 +650,1105 @@ export function CmfWorkbench({ project, onProject, bindings, assemblies, forms, 
       const filename = compareForms ? "super-a-fold-comparison.png" : prefix + "-compare.png";
       download(filename, png, "image/png");
       bindings.setNotice({ text: compareForms ? "已导出三款形态对照图。" : "已导出 CMF 对比图。" });
-    } catch (error) {
-      bindings.setNotice({ error: true, text: error instanceof Error ? error.message : "无法导出对比图。" });
+    } catch (err) {
+      bindings.setNotice({ error: true, text: err instanceof Error ? err.message : "无法导出对比图。" });
     }
+  }
+
+  async function exportGlb() {
+    if (!viewer.current) return;
+    try {
+      const blob = await viewer.current.exportBakedGlb(variant);
+      const filename = `${prefix}-${variant.toLowerCase()}-baked.glb`;
+      download(filename, blob, "model/gltf-binary");
+      bindings.setNotice({ text: `已导出方案 ${variant} 烘焙 GLB (${filename})。` });
+    } catch (err) {
+      bindings.setNotice({ error: true, text: err instanceof Error ? err.message : "无法导出烘焙 GLB。" });
+    }
+  }
+
+  async function openTechPack() {
+    if (!viewer.current) return;
+    try {
+      const blob = await viewer.current.techPackPng({
+        atssl: proceduralSole?.atssl ?? null,
+        proceduralLabel: proceduralActive ? proceduralSole?.label : undefined,
+        bridgeAccent,
+        dustShield,
+        forceFlow,
+      });
+      const url = URL.createObjectURL(blob);
+      setTechPackSheet(prev => {
+        if (prev) URL.revokeObjectURL(prev.url);
+        return { url, blob };
+      });
+      techPackDialogRef.current?.showModal();
+      bindings.setNotice({ text: "已生成 Tech-Pack 评审单，可下载 PNG 或直接打印。" });
+    } catch (err) {
+      bindings.setNotice({ error: true, text: err instanceof Error ? err.message : "无法生成 Tech-Pack 评审单。" });
+    }
+  }
+
+  function stepBridgeFacet(delta: number) {
+    const total = Math.max(1, bridgeFacetCount);
+    setBridgeAccent(prev => ({
+      ...prev,
+      enabled: true,
+      facetIndex: (((prev.facetIndex + delta) % total) + total) % total,
+    }));
   }
 
   function applyUpper() {
     if (!compatibleAssembly) return;
     onProject(attachSuperA(project, compatibleAssembly));
-    setSelection(current => ({ ...current, region: firstRegion(compatibleAssembly.manifest.regions).id }));
+    setSelection(prev => ({ ...prev, region: firstRegion(compatibleAssembly.manifest.regions).id }));
     bindings.setNotice({ text: "已接入 SUPER A 鞋面，带入两套鞋底配方。" });
-  }
-
-  function chooseComponent(upper: boolean) {
-    const next = manifest.regions.find(item => isUpperRegion(item) === upper);
-    if (next && upper !== showingUpper) setSelection(current => ({ ...current, region: next.id }));
   }
 
   function chooseForm(next: CmfAsset) {
     importRequest.current++;
     setImporting(false);
     setShapeAsset(null);
+    setUseProcedural(false);
     onChooseForm(next);
   }
 
-  return <WorkbenchShell {...bindings} mode={null} edition={whole || compareForms ? "SUPER A · 整鞋 CMF" : "Water Bomb · CMF 评审"}
-    footer={compareForms ? "SUPER A · 三款形态对照" : fold ? "SUPER A " + FOLD_NAMES[fold] + " · 形态与工艺评审" :
-      whole ? "SUPER A · 整鞋材质与工艺预览" : manifest.source.variant + " · 材质与工艺预览"}
-    onSave={compareForms ? undefined : save}
-    exports={compareForms ? [
-      { format: "png", label: "三款形态对照 PNG", run: exportComparison, disabled: !ready },
-    ] : [
-      { format: "png", label: "A/B 对比图 PNG", run: exportComparison, disabled: !ready },
-      { format: "csv", label: "分区用料表 CSV", run: () => {
-        download(prefix + "-materials.csv", cmfMaterialsCsv(project), "text/csv;charset=utf-8");
-        bindings.setNotice({ text: "已导出两套方案的分区用料表。" });
-      } },
-    ]}>
-    <section className={"cmf-review" + (compareForms ? " cmf-shapes" : "")} aria-label={title}>
-      <div className="cmf-review-head">
-        <div>
-          <h2>{title}</h2>
-          <p className="cmf-geometry">
-            <Box size={14} aria-hidden="true" />
-            {compareForms ? <><span>280 × 105 mm</span><span>共用鞋面与海蓝配方</span></> :
-              <><span className="technical">{manifest.assembly ? manifest.assembly.upperRevision + " / " +
-                manifest.assembly.soleRevision : manifest.revision}</span>
-                <span>{[length, width, height].map(value => Number(value.toFixed(3))).join(" × ")} mm</span></>}
-          </p>
-        </div>
-        <input className="visually-hidden" type="file" accept=".glb,.json" multiple tabIndex={-1}
-          ref={fileInput} aria-label="选择 GLB 和分区表" onChange={importAsset}/>
-        {!compareForms && <div className="cmf-asset-actions">
-          {compatibleAssembly && <button className="button" onClick={applyUpper}>接入 SUPER A 鞋面</button>}
-          <button className="button cmf-import" onClick={() => fileInput.current?.click()} disabled={importing}
-            title="同时选择 GLB 和对应的分区表 JSON"><FileUp size={15} />{importing ? "正在核对" : "导入资产"}</button>
-        </div>}
-      </div>
-      <nav className="cmf-fold-nav" aria-label="折纸构型">
-        {forms.map(form => <button type="button" className="button" key={form.key}
-          aria-pressed={!compareForms && (manifest.sha256 === form.asset.manifest.sha256 ||
-            project.journey?.fold === form.key)}
-          onClick={() => chooseForm(form.asset)}>{form.label}</button>)}
-        <button type="button" className="button cmf-compare-forms" aria-pressed={compareForms}
-          onClick={() => {
-            if (!compareForms && project.view === "upperDetail") onProject(current => ({ ...current, view: "lateral" }));
-            setShapeAsset(compareForms ? null : asset);
-          }}>三款同色对照</button>
-      </nav>
-      <div className="cmf-viewbar">
-        <nav aria-label="共享视角" className="cmf-views">
-          {CMF_VIEWS.filter(view => compareForms || whole || view.id !== "upperDetail").map(view => <button key={view.id} className="button" aria-pressed={project.view === view.id}
-            onClick={() => {
-              if (project.view === view.id) viewer.current?.resetView();
-              else onProject(current => ({ ...current, view: view.id }));
-            }}>{view.label}</button>)}
-        </nav>
-        <button className="button icon-button" aria-label="重置视角" title="重置视角"
-          onClick={() => viewer.current?.resetView()}><RotateCcw size={15} /></button>
-      </div>
-      <div className="cmf-stage">
-        <div className="cmf-viewport" aria-busy={!ready && !error}>
-          <div className="cmf-canvas" ref={viewport} />
-          <div className="cmf-tile-labels">
-            {compareForms ? forms.map(form => <div className="cmf-tile" key={form.key}>
-              <button className="cmf-tile-title" onClick={() => chooseForm(form.asset)}>
-                <span>{form.label} · CMF</span>
-              </button>
-            </div>) : VARIANT_IDS.map(id => <div className="cmf-tile" key={id}>
-              <button className="cmf-tile-title" aria-pressed={variant === id}
-                onClick={() => setSelection(current => ({ ...current, variant: id }))}>
-                <span className="cmf-letter">{id}</span><span>{variantTitle(project, id)}</span>
-              </button>
-            </div>)}
-          </div>
-          {!ready && <div className={error ? "cmf-preview-status cmf-error" : "cmf-preview-status"}
-            role={error ? "alert" : "status"}>{error ?? "正在载入分区模型"}</div>}
-        </div>
-      </div>
-      <div className="cmf-view-footer">
-        <span><Camera size={14} /> 同步相机与中性棚拍光</span>
-        <span>{compareForms ? "拖动同步旋转 · 滚轮同步缩放" : "拖动旋转 · 滚轮缩放 · 点击部位编辑"}</span>
-      </div>
-      {!compareForms && <table className="cmf-summary">
-        <thead><tr><th scope="col">部位</th><th scope="col">A</th><th scope="col">B</th></tr></thead>
-        <tbody>{displayedRegions.map(item => <tr key={item.id}>
-          <th scope="row">{item.label}</th>
-          {VARIANT_IDS.map(id => {
-            const entry = project.variants[id].assignments[item.id];
-            return <td key={id}><button
-              aria-label={"编辑 " + id + " " + item.label}
-              aria-pressed={variant === id && region.id === item.id}
-              onClick={() => setSelection({ variant: id, region: item.id })}>
-              <i className="cmf-swatch" aria-hidden="true" style={{ background: entry.color }} />
-              <span className="technical">{entry.color.toUpperCase()}</span>
-              <span className="cmf-summary-finish">{entry.knit ? MATERIALS[entry.material].label : FINISHES[entry.finish].label}</span>
-            </button></td>;
-          })}
-        </tr>)}</tbody>
-      </table>}
-    </section>
-    {!compareForms && <aside className="cmf-inspector" aria-label="分区材质编辑">
-      <div className="cmf-inspector-head">
-        <h2>分区材质</h2>
-        <div className="cmf-switch" role="group" aria-label="编辑方案">
-          {VARIANT_IDS.map(id => <button key={id} aria-label={"编辑方案 " + id} aria-pressed={variant === id}
-            onClick={() => setSelection(current => ({ ...current, variant: id }))}>{id}</button>)}
-        </div>
-      </div>
-      <label className="cmf-field cmf-name">方案名称
-        <input maxLength={40} value={recipe.name} onChange={event => {
-          const name = event.target.value;
-          onProject(current => ({ ...current,
-            variants: { ...current.variants, [variant]: { ...current.variants[variant], name } } }));
-        }} />
-      </label>
-      {whole && <div className="cmf-components" role="group" aria-label="编辑部件">
-        <button aria-pressed={showingUpper} onClick={() => chooseComponent(true)}>鞋面</button>
-        <button aria-pressed={!showingUpper} onClick={() => chooseComponent(false)}>鞋底</button>
-      </div>}
-      <div className="cmf-zones" role="group" aria-label="选择材质分区">
-        {displayedRegions.map(item => <button key={item.id} aria-pressed={region.id === item.id}
-          onClick={() => setSelection(current => ({ ...current, region: item.id }))}>
-          <i className="cmf-swatch" aria-hidden="true" style={{ background: recipe.assignments[item.id].color }} />
-          {item.label}
-        </button>)}
-      </div>
-      <div className="cmf-controls">
-        <MaterialEditor region={region} assignment={assignment} edit={edit}
-          stableKey={variant + "/" + region.id + "/" + manifest.sha256} />
-        <details className="cmf-handoff-card" key={whole ? "whole" : "sole"} open={!whole}>
-          <summary>制样记录</summary>
-          <div className="cmf-handoff">
-          <label className="cmf-field">材料编号
-            <input maxLength={80} value={assignment.materialCode} placeholder="供应商或内部材料编号"
-              onChange={event => edit({ materialCode: event.target.value })} />
-          </label>
-          <label className="cmf-field">表面工艺
-            <input maxLength={120} value={assignment.process} placeholder="例如 模压哑光"
-              onChange={event => edit({ process: event.target.value })} />
-          </label>
-          <label className="cmf-field">实物样号
-            <input maxLength={80} value={assignment.sampleId} placeholder="填写对应色板或材料样"
-              onChange={event => edit({ sampleId: event.target.value })} />
-          </label>
-          </div>
-        </details>
-      </div>
-    </aside>}
-  </WorkbenchShell>;
-}
+  function toggleCompare(nextCompare: boolean) {
+    if (nextCompare === compareForms) return;
+    if (nextCompare && project.view === "upperDetail") {
+      onProject(prev => ({ ...prev, view: "lateral" }));
+    }
+    if (nextCompare) setUseProcedural(false);
+    setShapeAsset(nextCompare ? asset : null);
+  }
 
+  const activeLightingLabel = STUDIO_LIGHTS.find(item => item.id === lighting)?.label ?? "暗黑";
+  const activeStageLabel = REVEAL_STAGES.find(item => item.id === revealStage)?.label ?? "CMF";
+  const geometryRevision = proceduralActive && proceduralSole
+    ? `PROC · ${proceduralSole.label}`
+    : manifest.assembly
+      ? manifest.assembly.soleRevision
+      : manifest.revision;
+  const dimensionSummary = proceduralActive && proceduralSole
+    ? `${proceduralSole.design.sole.length}×${proceduralSole.design.sole.width} mm`
+    : [length, width, height].map(value => Number(value.toFixed(1))).join("×") + " mm";
+  const safeFacetDisplay = bridgeFacetCount > 0
+    ? `${((bridgeAccent.facetIndex % bridgeFacetCount) + bridgeFacetCount) % bridgeFacetCount + 1}/${bridgeFacetCount}`
+    : "0/0";
+
+  const filteredPresets = presetFilter === "all"
+    ? CMF_PALETTE_PRESETS
+    : CMF_PALETTE_PRESETS.filter(item => item.category === presetFilter);
+  const activePreset = CMF_PALETTE_PRESETS.find(item => item.name === recipe.name || item.label === recipe.name);
+
+  handlersRef.current = {
+    pick: (pickedVariant, pickedRegion) => {
+      selectVariantAndRegion(pickedVariant, pickedRegion);
+      if (inspectorTab === "presets") selectInspectorTab("appearance");
+    },
+    undo: () => undo(),
+    redo: () => redo(),
+  };
+
+  return <div ref={workbenchRef} style={{ display: "contents" }}>
+    <WorkbenchShell {...bindings} mode={null} edition={whole || compareForms ? "SUPER A · 整鞋 CMF" : "Water Bomb · CMF 评审"}
+      footer={compareForms ? "SUPER A · 三款形态对照" : fold ? "SUPER A " + FOLD_NAMES[fold] + " · 形态与工艺评审" :
+        whole ? "SUPER A · 整鞋材质与工艺预览" : manifest.source.variant + " · 材质与工艺预览"}
+      onSave={compareForms ? undefined : save}
+      exports={compareForms ? [
+        { format: "png", label: "三款形态对照 PNG", run: exportComparison, disabled: !ready },
+      ] : [
+        { format: "png", label: "A/B 对比图 PNG", run: exportComparison, disabled: !ready },
+        { format: "obj", label: "导出烘焙 GLB (.glb)", run: exportGlb, disabled: !ready },
+        { format: "svg", label: "Tech-Pack 评审单 (PNG/打印)", run: openTechPack, disabled: !ready },
+        { format: "csv", label: "分区用料表 CSV", run: exportCsv },
+      ]}>
+      <section className={"cmf-review" + (compareForms ? " cmf-shapes" : "")} aria-label={title}>
+        {/* Row 1: Compact 34px SpaceX Mission Control Strip */}
+        <div className="cmf-mission-strip" data-gsap="reveal">
+          <nav className="cmf-seg-group cmf-fold-tabs" aria-label="折纸构型">
+            {forms.map(form => (
+              <button
+                type="button"
+                key={form.key}
+                aria-pressed={!compareForms && !proceduralActive && (manifest.sha256 === form.asset.manifest.sha256 || project.journey?.fold === form.key)}
+                onClick={() => chooseForm(form.asset)}
+              >
+                {form.label}
+              </button>
+            ))}
+            {proceduralSole && (
+              <button
+                type="button"
+                className="cmf-procedural-pill"
+                aria-pressed={proceduralActive}
+                title={`当前参数化中底：${proceduralSole.label}`}
+                onClick={() => {
+                  setShapeAsset(null);
+                  setUseProcedural(true);
+                }}
+              >
+                参数化中底
+              </button>
+            )}
+          </nav>
+
+          <span className="cmf-strip-sep" aria-hidden="true" />
+
+          <div ref={revealBarRef} className="cmf-segmented-pill cmf-stage-peek" role="group" aria-label="三阶段透视">
+            {REVEAL_STAGES.map(item => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={revealStage === item.id}
+                onClick={() => selectRevealStage(item.id)}
+              >
+                {revealStage === item.id && (
+                  <span className="cmf-pill-indicator" data-flip-id="cmf-reveal-pill" aria-hidden="true" />
+                )}
+                <span className="cmf-pill-label">{item.label}</span>
+              </button>
+            ))}
+          </div>
+
+          <span className="cmf-strip-sep" aria-hidden="true" />
+
+          <div className="cmf-seg-group cmf-lighting-switch" role="group" aria-label="棚拍光照环境">
+            {STUDIO_LIGHTS.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={lighting === id}
+                onClick={event => {
+                  setLighting(id);
+                  pulseElement(event.currentTarget);
+                }}
+              >
+                <Icon size={11} aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="cmf-strip-right">
+            <div className="cmf-seg-group cmf-compare-toggle" role="group" aria-label="视图对照模式">
+              <button type="button" aria-pressed={!compareForms} onClick={() => toggleCompare(false)}>A/B</button>
+              <button type="button" aria-pressed={compareForms} onClick={() => toggleCompare(true)}>三款</button>
+            </div>
+
+            <input className="visually-hidden" type="file" accept=".glb,.json" multiple tabIndex={-1}
+              ref={fileInput} aria-label="选择 GLB 和分区表" onChange={importAsset}/>
+            {!compareForms && compatibleAssembly && (
+              <button type="button" className="cmf-strip-btn" onClick={applyUpper}>接入鞋面</button>
+            )}
+            <button
+              type="button"
+              className="cmf-strip-btn"
+              onClick={() => fileInput.current?.click()}
+              disabled={importing}
+              title="同时选择 GLB 和对应的分区表 JSON"
+            >
+              <FileUp size={12} aria-hidden="true" />
+              <span>{importing ? "核对中" : "导入"}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Row 2: Compact 26px Camera Presets & Telemetry Bar */}
+        <div className="cmf-viewbar">
+          <nav aria-label="共享视角" className="cmf-views">
+            {CMF_VIEWS.filter(view => compareForms || whole || view.id !== "upperDetail").map(view => (
+              <button
+                key={view.id}
+                type="button"
+                aria-pressed={project.view === view.id}
+                onClick={() => {
+                  if (project.view === view.id) viewer.current?.setView(view.id);
+                  else onProject(prev => ({ ...prev, view: view.id }));
+                }}
+              >
+                {view.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="cmf-view-reset"
+              aria-label="重置视角"
+              title="重置视角"
+              onClick={() => viewer.current?.resetView()}
+            >
+              <RotateCcw size={11} />
+            </button>
+          </nav>
+
+          <div className="cmf-geo-telemetry technical" title={title}>
+            <span>{compareForms ? "3-FOLD SYNC" : geometryRevision}</span>
+            <span className="cmf-dot-sep" aria-hidden="true">/</span>
+            <span>{compareForms ? "280×105 mm" : dimensionSummary}</span>
+          </div>
+        </div>
+
+        {/* Full-Height Unobstructed 3D Viewport */}
+        <div className="cmf-stage" data-gsap="reveal">
+          <div className="cmf-viewport" aria-busy={!ready && !error}>
+            <div className="cmf-canvas" ref={viewport} />
+            <div className="cmf-tile-labels">
+              {compareForms ? forms.map(form => (
+                <div className="cmf-tile" key={form.key}>
+                  <button type="button" className="cmf-tile-title" onClick={() => chooseForm(form.asset)}>
+                    <span className="cmf-letter">●</span>
+                    <span>{form.label} · CMF</span>
+                  </button>
+                </div>
+              )) : VARIANT_IDS.map(id => (
+                <div className="cmf-tile" key={id}>
+                  <button
+                    type="button"
+                    className="cmf-tile-title"
+                    aria-pressed={variant === id}
+                    onClick={() => selectVariantAndRegion(id)}
+                  >
+                    <span className="cmf-letter">{id}</span>
+                    <span>{variantTitle(project, id)}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+            {!ready && (
+              <div className={error ? "cmf-preview-status cmf-error" : "cmf-preview-status"}
+                role={error ? "alert" : "status"}>
+                {error ?? "正在载入分区模型..."}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Compact 34px Bottom Telemetry Strip */}
+        <div className="cmf-telemetry-bar">
+          {!compareForms ? (
+            <>
+              <div className="cmf-telemetry-readout">
+                <span className="cmf-telemetry-region" title={activeRegionLabel}>
+                  当前部位 · {activeRegionLabel}
+                </span>
+                <button
+                  type="button"
+                  className="cmf-spec-chip"
+                  aria-pressed={variant === "A"}
+                  onClick={() => selectVariantAndRegion("A")}
+                >
+                  <span className="cmf-spec-tag">A</span>
+                  <i className="cmf-swatch-xs" style={{ background: assignmentA.color }} aria-hidden="true" />
+                  <span className="technical">{assignmentA.color.toUpperCase()}</span>
+                  <span className="cmf-spec-finish">{finishShortLabel(assignmentA.finish)}</span>
+                </button>
+                <span className="cmf-vs">vs</span>
+                <button
+                  type="button"
+                  className="cmf-spec-chip"
+                  aria-pressed={variant === "B"}
+                  onClick={() => selectVariantAndRegion("B")}
+                >
+                  <span className="cmf-spec-tag">B</span>
+                  <i className="cmf-swatch-xs" style={{ background: assignmentB.color }} aria-hidden="true" />
+                  <span className="technical">{assignmentB.color.toUpperCase()}</span>
+                  <span className="cmf-spec-finish">{finishShortLabel(assignmentB.finish)}</span>
+                </button>
+                {proceduralSole?.atssl && (
+                  <div
+                    className="cmf-atssl-pill technical"
+                    title={`ATSSL 5D 力学摘要 · ${proceduralSole.label} · DFM ${proceduralSole.atssl.dfm.overall.toUpperCase()}`}
+                  >
+                    <span className="cmf-atssl-tag">ATSSL</span>
+                    <span>DS I {proceduralSole.atssl.ds1.toFixed(1)}</span>
+                    <span className="cmf-dot-sep">/</span>
+                    <span>DS II {proceduralSole.atssl.ds2.toFixed(1)}</span>
+                    <span className="cmf-dot-sep">/</span>
+                    <span>ER {proceduralSole.atssl.energyReturnPct.toFixed(0)}%</span>
+                    <span className="cmf-dot-sep">/</span>
+                    <span>ν {proceduralSole.atssl.effectiveNu >= 0 ? "+" : ""}{proceduralSole.atssl.effectiveNu.toFixed(2)}</span>
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                className="cmf-bom-trigger"
+                onClick={() => bomDialogRef.current?.showModal()}
+              >
+                <Table2 size={12} aria-hidden="true" />
+                <span>查看完整 {manifest.regions.length} 部位 BOM 表</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="cmf-telemetry-hint technical">
+                {activeLightingLabel} · {activeStageLabel} · 同步相机 · 拖动旋转 / 滚轮缩放
+              </span>
+              <button type="button" className="cmf-bom-trigger" onClick={() => toggleCompare(false)}>
+                <span>返回 A/B 精细配色</span>
+              </button>
+            </>
+          )}
+        </div>
+      </section>
+
+      {!compareForms && (
+        <aside className="cmf-inspector" aria-label="分区材质编辑">
+          {/* Row 1 (28px): Header + A/B Switcher + Compact Actions */}
+          <div className="cmf-inspector-head" data-gsap="reveal">
+            <div className="cmf-inspector-title">
+              <h2>分区材质</h2>
+              <div ref={variantSwitchRef} className="cmf-switch" role="group" aria-label="编辑方案">
+                {VARIANT_IDS.map(id => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-label={"编辑方案 " + id}
+                    aria-pressed={variant === id}
+                    onClick={() => selectVariantAndRegion(id)}
+                  >
+                    {variant === id && (
+                      <span className="cmf-pill-indicator" data-flip-id="cmf-variant-pill" aria-hidden="true" />
+                    )}
+                    <span className="cmf-pill-label">{id}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="cmf-quick-actions" role="group" aria-label="方案快捷操作">
+              <button
+                type="button"
+                className="cmf-quick-btn"
+                disabled={!canUndo}
+                title="撤销 (Ctrl+Z)"
+                aria-label="撤销"
+                onClick={event => undo(event.currentTarget)}
+              >
+                <Undo2 size={11} aria-hidden="true" />
+                <span>撤销</span>
+              </button>
+              <button
+                type="button"
+                className="cmf-quick-btn"
+                disabled={!canRedo}
+                title="重做 (Ctrl+Shift+Z)"
+                aria-label="重做"
+                onClick={event => redo(event.currentTarget)}
+              >
+                <Redo2 size={11} aria-hidden="true" />
+                <span>重做</span>
+              </button>
+              <button
+                type="button"
+                className="cmf-quick-btn"
+                title="将方案 A 的全部配色与工艺复制到方案 B"
+                onClick={event => copyAtoB(event.currentTarget)}
+              >
+                <Copy size={11} aria-hidden="true" />
+                <span>A→B</span>
+              </button>
+              <button
+                type="button"
+                className="cmf-quick-btn"
+                title="互换方案 A 与方案 B"
+                onClick={event => swapAB(event.currentTarget)}
+              >
+                <ArrowLeftRight size={11} aria-hidden="true" />
+                <span>A↔B</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Row 2 (28px): 3-Tab SpaceX Mission Inspector Switcher with GSAP Flip Indicator */}
+          <div ref={inspectorTabRef} className="cmf-inspector-tabs" role="tablist" aria-label="参数面板切换">
+            {INSPECTOR_TABS.map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === tab.id}
+                aria-pressed={inspectorTab === tab.id}
+                onClick={() => selectInspectorTab(tab.id)}
+              >
+                {inspectorTab === tab.id && (
+                  <span className="cmf-pill-indicator" data-flip-id="cmf-inspector-tab-pill" aria-hidden="true" />
+                )}
+                <span className="cmf-pill-label">{tab.label}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* Tab Panel Body — Strict 100dvh Zero-Scroll inside 636px & 816px */}
+          <div ref={tabBodyRef} className="cmf-inspector-body" role="tabpanel">
+            {inspectorTab === "presets" ? (
+              <div className="cmf-tab-presets">
+                <div className="cmf-preset-filters" role="group" aria-label="按汇报类别筛选配色预设">
+                  {PRESET_FILTERS.map(filter => (
+                    <button
+                      key={filter.id}
+                      type="button"
+                      aria-pressed={presetFilter === filter.id}
+                      onClick={() => setPresetFilter(filter.id)}
+                    >
+                      {filter.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div
+                  className="cmf-preset-grid"
+                  data-dense={presetFilter === "all" ? "true" : "false"}
+                  role="group"
+                  aria-label="安踏×同济折纸汇报 12 套官方 CMF 预设"
+                >
+                  {filteredPresets.map(preset => {
+                    const isActive = recipe.name === preset.name || recipe.name === preset.label;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className="cmf-preset-card"
+                        data-active={isActive}
+                        title={`${preset.name} (${preset.sourceTag}) · ${preset.subtitle}`}
+                        onClick={event => applyPreset(preset.id, event.currentTarget)}
+                      >
+                        <div className="cmf-preset-card-top">
+                          <strong className="cmf-preset-name">{preset.shortName}</strong>
+                          <span
+                            className="cmf-preset-source technical"
+                            data-selected={preset.category === "selected"}
+                          >
+                            {preset.sourceTag}
+                          </span>
+                        </div>
+                        <div className="cmf-preset-card-mid">
+                          <span className="cmf-preset-series">{preset.name.split(" · ")[0]}</span>
+                          <span className="cmf-preset-finish">{preset.finishBadge}</span>
+                        </div>
+                        <div className="cmf-preset-swatches" aria-hidden="true">
+                          {preset.swatches.map((hex, i) => (
+                            <i key={i} style={{ background: hex }} />
+                          ))}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="cmf-preset-footer">
+                  <div className="cmf-preset-footer-info">
+                    <span className="cmf-preset-footer-title">
+                      <em className="technical">方案 {variant}</em>
+                      <strong>{activePreset ? activePreset.name : recipe.name}</strong>
+                    </span>
+                    <span className="cmf-preset-footer-sub">
+                      {activePreset
+                        ? `${activePreset.sourceTag} · ${activePreset.subtitle}`
+                        : "自定义分区配方 · 点击上方预设一键切换全套材质与工艺"}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="cmf-inline-link"
+                    onClick={() => selectInspectorTab("appearance")}
+                  >
+                    <span>细调分区</span>
+                    <ArrowRight size={11} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            ) : inspectorTab === "appearance" ? (
+              <div className="cmf-tab-appearance">
+                {/* Compact Sole (6) & Upper (7) Region Pill Grids */}
+                <div className="cmf-zone-groups">
+                  <div className="cmf-zone-group">
+                    <div className="cmf-group-label">
+                      <span>鞋底</span>
+                      <span className="technical">({soleRegions.length})</span>
+                    </div>
+                    <div className="cmf-zones" role="group" aria-label="选择鞋底分区">
+                      {soleRegions.map(item => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-pressed={region.id === item.id}
+                          onClick={() => selectVariantAndRegion(variant, item.id)}
+                        >
+                          <i className="cmf-swatch-xs" aria-hidden="true" style={{ background: recipe.assignments[item.id].color }} />
+                          <span>{regionLabel(item)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {upperRegions.length > 0 && (
+                    <div className="cmf-zone-group">
+                      <div className="cmf-group-label">
+                        <span>鞋面</span>
+                        <span className="technical">({upperRegions.length})</span>
+                      </div>
+                      <div className="cmf-zones" role="group" aria-label="选择鞋面分区">
+                        {upperRegions.map(item => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            aria-pressed={region.id === item.id}
+                            onClick={() => selectVariantAndRegion(variant, item.id)}
+                          >
+                            <i className="cmf-swatch-xs" aria-hidden="true" style={{ background: recipe.assignments[item.id].color }} />
+                            <span>{regionLabel(item)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Active Region Surface & Texture Telemetry Editor */}
+                <div className="cmf-editor-panel">
+                  <div className="cmf-editor-head">
+                    <span className="cmf-editor-region">{activeRegionLabel}</span>
+                    <span className="cmf-editor-meta technical">
+                      方案 {variant} · {assignment.knit ? "针织鞋面" : isTrim ? "饰件" : "结构件"}
+                    </span>
+                  </div>
+
+                  {/* 2-Column Row: Color + Material Select */}
+                  <div className="cmf-grid-2">
+                    <div className="cmf-field">
+                      <span className="cmf-field-label">{isUpperRegion(region) ? "基础配色" : "主色调 HEX"}</span>
+                      <ColorInput key={stableKey + "/base"} color={assignment.color} onChange={color => edit({ color })} />
+                    </div>
+
+                    {!isTrim ? (
+                      <label className="cmf-field">
+                        <span className="cmf-field-label">{assignment.knit ? "织纹类型" : "预览材质"}</span>
+                        <select
+                          aria-label={assignment.knit ? "织纹类型" : "材质"}
+                          value={assignment.material}
+                          onChange={event => {
+                            const material = event.target.value as MaterialPreset;
+                            edit({ material, repeatMm: MATERIALS[material].repeatMm });
+                          }}
+                        >
+                          {(assignment.knit ? KNIT_PRESETS : ["foam", "weave", "rubber", "film"] as const).map(id => (
+                            <option key={id} value={id}>{MATERIALS[id].label}</option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : (
+                      <div className="cmf-field">
+                        <span className="cmf-field-label">结构属性</span>
+                        <div className="cmf-static-pill">{MATERIALS[assignment.material].label}</div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Finish 4-Segment Bar: 哑光 | 缎面 | 光面 | 磨砂半透 */}
+                  <div className="cmf-field">
+                    <span className="cmf-field-label">表面效果</span>
+                    <div className="cmf-finish-seg" role="group" aria-label="表面效果">
+                      {FINISH_OPTIONS.map(option => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          aria-pressed={assignment.finish === option.id}
+                          onClick={() => edit({ finish: option.id })}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Compact 2-Column Telemetry Sliders */}
+                  {(hasBump || assignment.knit) && (
+                    <div className="cmf-grid-2 cmf-sliders-grid">
+                      {hasBump && (
+                        <Slider
+                          label={assignment.knit ? "织纹周期" : "纹理周期"}
+                          min={1}
+                          max={20}
+                          step={0.5}
+                          value={assignment.repeatMm}
+                          display={assignment.repeatMm.toFixed(1) + " mm"}
+                          onChange={repeatMm => edit({ repeatMm })}
+                        />
+                      )}
+                      {assignment.knit && (
+                        <>
+                          <Slider
+                            label="织纹方向"
+                            min={-180}
+                            max={180}
+                            step={1}
+                            value={assignment.knit.directionDeg}
+                            display={assignment.knit.directionDeg + "°"}
+                            onChange={directionDeg => edit({ knit: { ...assignment.knit!, directionDeg } })}
+                          />
+                          <Slider
+                            label="织纹凹凸"
+                            value={assignment.knit.relief}
+                            onChange={relief => edit({ knit: { ...assignment.knit!, relief } })}
+                          />
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Quick Craft Summary Strip linking to Tab 2 */}
+                  {(assignment.film || assignment.print) && (
+                    <div className="cmf-craft-link-row">
+                      <span className="technical">
+                        {assignment.film ? `覆膜:${assignment.film.enabled ? "开" : "关"}` : ""}
+                        {assignment.film && assignment.print ? " · " : ""}
+                        {assignment.print ? `胶印:${assignment.print.enabled ? "开" : "关"}` : ""}
+                      </span>
+                      <button type="button" className="cmf-inline-link" onClick={() => selectInspectorTab("craft")}>
+                        <span>调整覆膜/胶印</span>
+                        <ArrowRight size={11} aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Compact Shoe-Space Functional Streamline Pattern Controls */}
+                {whole && (
+                  <div className="cmf-pattern-card" aria-label="鞋面流线肌理">
+                    <div className="cmf-pattern-head">
+                      <span>鞋面流线肌理</span>
+                      <span className="technical">{UPPER_PATTERNS[patternRecipe.pattern].label}</span>
+                    </div>
+                    <div className="cmf-pattern-chips" role="group" aria-label="鞋面功能肌理结构">
+                      {PATTERN_OPTIONS.map(opt => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          title={opt.desc}
+                          aria-pressed={patternRecipe.pattern === opt.id}
+                          onClick={event => {
+                            editPattern({ pattern: opt.id });
+                            pulseElement(event.currentTarget);
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="cmf-pattern-micro">
+                      <label className="cmf-mini-swatch" title="流线渐变副色">
+                        <input
+                          type="color"
+                          aria-label="流线副色"
+                          value={patternRecipe.secondaryColor}
+                          onChange={event => editPattern({ secondaryColor: event.target.value })}
+                        />
+                        <span>副色</span>
+                      </label>
+                      <label className="cmf-mini-swatch" title="热熔 TPU 骨架 / 鞍座饰条色">
+                        <input
+                          type="color"
+                          aria-label="热熔饰条色"
+                          value={patternRecipe.accentColor}
+                          onChange={event => editPattern({ accentColor: event.target.value })}
+                        />
+                        <span>热熔</span>
+                      </label>
+                      <label className="cmf-mini-slider" title="热熔骨架与渐变对比强度">
+                        <span>强度</span>
+                        <input
+                          type="range"
+                          aria-label="鞋面流线肌理强度"
+                          min={0}
+                          max={1}
+                          step={0.02}
+                          value={patternRecipe.ribStrength}
+                          onChange={event => {
+                            const ribStrength = event.target.valueAsNumber;
+                            editPattern({ ribStrength, gradientStrength: Math.min(1, ribStrength * 0.9) });
+                          }}
+                        />
+                        <output className="technical">{Math.round(patternRecipe.ribStrength * 100)}%</output>
+                      </label>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="cmf-tab-craft">
+                {/* Compact 1-Row Variant Name Input */}
+                <label className="cmf-name-inline">
+                  <span className="cmf-field-label">方案 {variant}</span>
+                  <input
+                    maxLength={40}
+                    value={recipe.name}
+                    aria-label={"方案 " + variant + " 名称"}
+                    onChange={event => {
+                      pushHistory(`name:${variant}`);
+                      const name = event.target.value;
+                      onProject(prev => ({
+                        ...prev,
+                        variants: { ...prev.variants, [variant]: { ...prev.variants[variant], name } },
+                      }));
+                    }}
+                  />
+                </label>
+
+                {/* Compact M4 Tech Craft Overlays: A-Bridge Facet Accent, Dust-Shield TPU, Force-Flow */}
+                <div className="cmf-m4-card">
+                  <div className="cmf-m4-toggles" role="group" aria-label="高级工艺与力学标注">
+                    <button
+                      type="button"
+                      className="cmf-m4-toggle"
+                      aria-pressed={bridgeAccent.enabled}
+                      disabled={bridgeFacetCount === 0}
+                      title="对中足 A 桥单折面施加局部点色"
+                      onClick={() => setBridgeAccent(prev => ({ ...prev, enabled: !prev.enabled }))}
+                    >
+                      <span>A桥单折面点色</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="cmf-m4-toggle"
+                      aria-pressed={dustShield}
+                      title="在贯通孔洞覆加磨砂半透防尘防水 TPU 膜"
+                      onClick={() => setDustShield(prev => !prev)}
+                    >
+                      <span>防尘膜 TPU</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="cmf-m4-toggle"
+                      aria-pressed={forceFlow}
+                      title="叠加 3D 力流曲线：落地柔 → 过渡稳 → 蹬伸顺"
+                      onClick={() => setForceFlow(prev => !prev)}
+                    >
+                      <span>力流标注</span>
+                    </button>
+                  </div>
+                  <div className={"cmf-facet-bar" + (bridgeAccent.enabled ? "" : " cmf-facet-bar--dim")}>
+                    <span className="cmf-field-label">A桥折面</span>
+                    <div className="cmf-facet-stepper" role="group" aria-label="A桥折面序号">
+                      <button
+                        type="button"
+                        aria-label="上一折面"
+                        disabled={bridgeFacetCount === 0}
+                        onClick={() => stepBridgeFacet(-1)}
+                      >
+                        <ChevronLeft size={11} aria-hidden="true" />
+                      </button>
+                      <span className="technical">{safeFacetDisplay}</span>
+                      <button
+                        type="button"
+                        aria-label="下一折面"
+                        disabled={bridgeFacetCount === 0}
+                        onClick={() => stepBridgeFacet(1)}
+                      >
+                        <ChevronRight size={11} aria-hidden="true" />
+                      </button>
+                    </div>
+                    <label className="cmf-facet-color" title="A桥单折面点色（默认鼠尾草绿 #697D75）">
+                      <input
+                        type="color"
+                        aria-label="A桥折面点色"
+                        value={bridgeAccent.color}
+                        onChange={event => {
+                          const color = event.target.value;
+                          setBridgeAccent(prev => ({ ...prev, enabled: true, color }));
+                        }}
+                      />
+                      <span className="technical">{bridgeAccent.color.toUpperCase()}</span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Upper TPU Film & 3D Print Craft Controls */}
+                {(assignment.film || assignment.print) ? (
+                  <div className="cmf-craft-cards">
+                    {assignment.film && (
+                      <div className="cmf-craft-card">
+                        <div className="cmf-craft-card-head">
+                          <span>TPU 覆膜 · {activeRegionLabel}</span>
+                          <ProcessToggle
+                            label="启用"
+                            enabled={assignment.film.enabled}
+                            onChange={enabled => edit({ film: { ...assignment.film!, enabled } })}
+                          />
+                        </div>
+                        {assignment.film.enabled && (
+                          <div className="cmf-craft-fields">
+                            <div className="cmf-grid-2">
+                              <div className="cmf-field">
+                                <span className="cmf-field-label">覆膜罩色</span>
+                                <ColorInput
+                                  key={stableKey + "/film"}
+                                  label="覆膜罩色"
+                                  color={assignment.film.tint}
+                                  onChange={tint => edit({ film: { ...assignment.film!, tint } })}
+                                />
+                              </div>
+                              <Slider
+                                label="罩色强度"
+                                value={assignment.film.strength}
+                                onChange={strength => edit({ film: { ...assignment.film!, strength } })}
+                              />
+                            </div>
+                            <Slider
+                              label="覆膜光泽"
+                              value={assignment.film.gloss}
+                              onChange={gloss => edit({ film: { ...assignment.film!, gloss } })}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {assignment.print && (
+                      <div className="cmf-craft-card">
+                        <div className="cmf-craft-card-head">
+                          <span>3D 胶印 · {activeRegionLabel}</span>
+                          <ProcessToggle
+                            label="启用"
+                            enabled={assignment.print.enabled}
+                            onChange={enabled => edit({ print: { ...assignment.print!, enabled } })}
+                          />
+                        </div>
+                        {assignment.print.enabled && (
+                          <div className="cmf-craft-fields">
+                            <div className="cmf-grid-2">
+                              <div className="cmf-field">
+                                <span className="cmf-field-label">胶印颜色</span>
+                                <ColorInput
+                                  key={stableKey + "/print"}
+                                  label="胶印颜色"
+                                  color={assignment.print.color}
+                                  onChange={color => edit({ print: { ...assignment.print!, color } })}
+                                />
+                              </div>
+                              <Slider
+                                label="胶印光泽"
+                                value={assignment.print.gloss}
+                                onChange={gloss => edit({ print: { ...assignment.print!, gloss } })}
+                              />
+                            </div>
+                            <Slider
+                              label="胶印凸感"
+                              value={assignment.print.relief}
+                              onChange={relief => edit({ print: { ...assignment.print!, relief } })}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="cmf-craft-empty">
+                    <span>当前部位「{activeRegionLabel}」无鞋面覆膜或胶印层。</span>
+                    {craftRegion && (
+                      <button
+                        type="button"
+                        className="cmf-inline-link"
+                        onClick={() => selectVariantAndRegion(variant, craftRegion.id)}
+                      >
+                        <span>切至{regionLabel(craftRegion)}</span>
+                        <ArrowRight size={11} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Region BOM Metadata */}
+                <div className="cmf-bom-card">
+                  <div className="cmf-craft-card-head">
+                    <span>BOM 制样元数据 · {activeRegionLabel}</span>
+                    <span className="technical">{region.id}</span>
+                  </div>
+                  <div className="cmf-grid-2">
+                    <label className="cmf-field">
+                      <span className="cmf-field-label">材料编号</span>
+                      <input
+                        maxLength={80}
+                        value={assignment.materialCode}
+                        placeholder="供应商/内部编号"
+                        onChange={event => edit({ materialCode: event.target.value })}
+                      />
+                    </label>
+                    <label className="cmf-field">
+                      <span className="cmf-field-label">实物样号</span>
+                      <input
+                        maxLength={80}
+                        value={assignment.sampleId}
+                        placeholder="色板/材料样号"
+                        onChange={event => edit({ sampleId: event.target.value })}
+                      />
+                    </label>
+                  </div>
+                  <label className="cmf-field">
+                    <span className="cmf-field-label">表面工艺备注</span>
+                    <input
+                      maxLength={120}
+                      value={assignment.process}
+                      placeholder="例如 模压哑光 / 磨砂半透 TPU / 局部压纹"
+                      onChange={event => edit({ process: event.target.value })}
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+          </div>
+        </aside>
+      )}
+    </WorkbenchShell>
+
+    {/* Full 13-Region SpaceX BOM Modal Overlay */}
+    <dialog
+      ref={bomDialogRef}
+      className="cmf-bom-dialog"
+      aria-labelledby="cmf-bom-dialog-title"
+      onClick={event => {
+        if (event.target === event.currentTarget) bomDialogRef.current?.close();
+      }}
+    >
+      <div className="cmf-bom-frame">
+        <header className="cmf-bom-header">
+          <div>
+            <h2 id="cmf-bom-dialog-title">完整 {manifest.regions.length} 部位 CMF BOM 对照表</h2>
+            <p className="technical">{geometryRevision} · {dimensionSummary} · 点击任意单元格直达编辑</p>
+          </div>
+          <div className="cmf-bom-header-actions">
+            <button type="button" className="button" onClick={exportCsv}>
+              <FileSpreadsheet size={13} aria-hidden="true" />
+              <span>导出 CSV</span>
+            </button>
+            <button
+              type="button"
+              className="button icon-button"
+              aria-label="关闭 BOM 表"
+              onClick={() => bomDialogRef.current?.close()}
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </header>
+
+        <div className="cmf-bom-scroll">
+          <table className="cmf-bom-table">
+            <thead>
+              <tr>
+                <th scope="col">分区</th>
+                <th scope="col">部位</th>
+                <th scope="col">A · {variantTitle(project, "A")}</th>
+                <th scope="col">B · {variantTitle(project, "B")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {manifest.regions.map(item => {
+                const label = regionLabel(item);
+                const groupTag = isUpperRegion(item) ? "鞋面" : "鞋底";
+                return (
+                  <tr key={item.id} data-selected={region.id === item.id}>
+                    <td className="cmf-bom-group technical">{groupTag}</td>
+                    <th scope="row">{label}</th>
+                    {VARIANT_IDS.map(id => {
+                      const entry = project.variants[id].assignments[item.id];
+                      const flags = [
+                        entry.film?.enabled ? "覆膜" : "",
+                        entry.print?.enabled ? "胶印" : "",
+                        entry.materialCode,
+                        entry.sampleId,
+                      ].filter(Boolean).join(" · ");
+                      return (
+                        <td key={id}>
+                          <button
+                            type="button"
+                            className="cmf-bom-cell"
+                            aria-label={"编辑 " + id + " " + label}
+                            aria-pressed={variant === id && region.id === item.id}
+                            onClick={() => {
+                              selectVariantAndRegion(id, item.id);
+                              bomDialogRef.current?.close();
+                            }}
+                          >
+                            <i className="cmf-swatch-xs" style={{ background: entry.color }} aria-hidden="true" />
+                            <span className="technical">{entry.color.toUpperCase()}</span>
+                            <span className="cmf-bom-spec">
+                              {MATERIALS[entry.material].label} / {finishShortLabel(entry.finish)}
+                            </span>
+                            {flags && <span className="cmf-bom-meta technical">{flags}</span>}
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </dialog>
+
+    {/* SpaceX Tech-Pack Composite Review Sheet Modal (PNG Download & Print) */}
+    <dialog
+      ref={techPackDialogRef}
+      className="cmf-techpack-dialog"
+      aria-labelledby="cmf-techpack-title"
+      onClick={event => {
+        if (event.target === event.currentTarget) techPackDialogRef.current?.close();
+      }}
+    >
+      <div className="cmf-techpack-frame">
+        <header className="cmf-bom-header cmf-no-print">
+          <div>
+            <h2 id="cmf-techpack-title">SUPER A · Tech-Pack 评审单</h2>
+            <p className="technical">
+              {geometryRevision} · {dimensionSummary}
+              {proceduralSole?.atssl ? ` · ATSSL DS I ${proceduralSole.atssl.ds1.toFixed(1)} / ER ${proceduralSole.atssl.energyReturnPct.toFixed(0)}%` : ""}
+            </p>
+          </div>
+          <div className="cmf-bom-header-actions">
+            {techPackSheet && (
+              <button
+                type="button"
+                className="button primary"
+                onClick={() => {
+                  download(`${prefix}-tech-pack.png`, techPackSheet.blob, "image/png");
+                  bindings.setNotice({ text: "已下载 Tech-Pack 高清评审单 PNG。" });
+                }}
+              >
+                <Download size={13} aria-hidden="true" />
+                <span>下载 PNG</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="button"
+              onClick={() => window.print()}
+            >
+              <Printer size={13} aria-hidden="true" />
+              <span>打印评审单</span>
+            </button>
+            <button
+              type="button"
+              className="button icon-button"
+              aria-label="关闭 Tech-Pack 评审单"
+              onClick={() => techPackDialogRef.current?.close()}
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </header>
+        <div className="cmf-techpack-body">
+          {techPackSheet && (
+            <img
+              className="cmf-techpack-img"
+              src={techPackSheet.url}
+              alt="SUPER A Tech-Pack CMF 与力学评审单"
+            />
+          )}
+        </div>
+      </div>
+    </dialog>
+  </div>;
+}

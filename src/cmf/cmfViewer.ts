@@ -1,79 +1,142 @@
 import {
-  AmbientLight, Box3, CanvasTexture, Color, DataTexture, DirectionalLight, LinearFilter,
-  LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping, NoColorSpace,
-  PerspectiveCamera, PlaneGeometry, PMREMGenerator, Raycaster, RepeatWrapping, Scene,
-  SRGBColorSpace, Vector2, Vector3, WebGLRenderer, type Group,
+  AmbientLight, Box3, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color,
+  ConeGeometry, DataTexture, DirectionalLight, DoubleSide, EdgesGeometry, Group, LineBasicMaterial,
+  LineSegments, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial,
+  NeutralToneMapping, NoColorSpace, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Quaternion,
+  Raycaster, Scene, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { disposeAssetScene } from "./cmfAsset.ts";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+import type { AtsslResult } from "../mechanics/atsslSolver.ts";
+import type { SolidPart } from "../solidMesh.ts";
+import {
+  DURATION_MED, EASE_OUT, gsap, prefersReducedMotion, tweenCamera,
+  type CmfRevealStage, type OrbitControlsLike, type StudioLighting,
+} from "../motion/gsapSetup.ts";
+import { disposeAssetScene, loadCmfScene } from "./cmfAsset.ts";
 import { traceFocus, type CmfFaceRange } from "./cmfFocus.ts";
 import {
-  FINISHES, MATERIALS, VARIANT_IDS, isKnitMaterial, shoeFold, variantTitle,
-  type CmfAssignment, type CmfLayer, type CmfProject, type CmfView, type MaterialPreset, type VariantId,
+  DEFAULT_BRIDGE_FACET_COLOR, FINISHES, MATERIALS, VARIANT_IDS, defaultPatternRecipe,
+  isKnitMaterial, shoeFold, variantTitle,
+  type BridgeFacetAccentOptions, type CmfAsset, type CmfAssignment, type CmfLayer,
+  type CmfPatternRecipe, type CmfProject, type CmfView, type VariantId,
 } from "./cmfProject.ts";
+import {
+  applyMidsoleCmfShader, applyShoeCmfShader, getPbrTextureSet, normalStrengthForMaterial,
+  syncMidsoleShaderUniforms, syncUpperShaderUniforms,
+  type MidsoleShaderUniforms, type ShoeBoundsMetrics, type UpperShaderUniforms,
+} from "./upperPatterns.ts";
+import {
+  mountProceduralSoleOnUpper, partitionBridgeFacets, type BridgeFacetPartition,
+} from "./proceduralBridge.ts";
 
 const STACK_AT = 610;
-const BACKDROP = "#ebe8e0";
 
-function pattern(preset: MaterialPreset, kind: "height" | "color" | "woven" = "height"): DataTexture | null {
-  if (preset === "film") return null;
-  const size = 128;
-  const bytes = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const u = 2 * Math.PI * x / size, v = 2 * Math.PI * y / size;
-      let height: number;
-      if (preset === "openKnit") {
-        const row = 3 * v / (2 * Math.PI);
-        const warp = Math.cos(3 * u + 0.82 * Math.sin(3 * v));
-        const weft = Math.cos(2 * Math.PI * row);
-        height = 0.28 + 0.53 * Math.max(warp, weft, -0.16) + 0.09 * Math.cos(18 * u - 12 * v);
-      } else if (preset === "fineKnit") {
-        const loop = Math.cos(4 * u + 0.88 * Math.cos(4 * v));
-        height = 0.55 + 0.23 * loop * Math.cos(4 * v) + 0.12 * Math.sin(8 * u + 3 * v);
-      } else if (preset === "denseKnit") {
-        height = 0.53 + 0.23 * Math.cos(6 * v + 0.31 * Math.cos(5 * u)) + 0.12 * Math.cos(11 * u + 6 * v);
-      } else if (preset === "weave") {
-        const warp = Math.cos(5 * u), weft = Math.cos(5 * v);
-        const over = (1 + Math.cos(2 * u + 3 * v)) / 2;
-        height = 0.5 + 0.28 * (over * warp + (1 - over) * weft) + 0.05 * Math.cos(22 * (u + v));
-      } else if (preset === "rubber") {
-        height = 0.52 + 0.2 * Math.cos(4 * u - 4 * v) + 0.13 * Math.cos(12 * (u + v));
-      } else {
-        height = 0.54 + 0.18 * Math.sin(6 * u + Math.sin(4 * v)) * Math.cos(7 * v - u) +
-          0.13 * Math.cos(10 * u + 7 * v) * Math.sin(4 * u - 9 * v);
-      }
-      const index = (y * size + x) * 4;
-      const channel = kind === "woven" ? 110 + 144 * height : kind === "color" ? 205 + 50 * height : 255 * height;
-      bytes[index] = bytes[index + 1] = bytes[index + 2] = Math.round(Math.max(0, Math.min(255, channel)));
-      bytes[index + 3] = 255;
-    }
-  }
-  const texture = new DataTexture(bytes, size, size);
-  texture.wrapS = texture.wrapT = RepeatWrapping;
-  texture.magFilter = LinearFilter;
-  texture.minFilter = LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  if (kind !== "height") texture.colorSpace = SRGBColorSpace;
-  texture.needsUpdate = true;
-  return texture;
+interface LightingSpec {
+  backdrop: string;
+  ambientColor: number;
+  ambientIntensity: number;
+  keyColor: number;
+  keyIntensity: number;
+  keyPos: readonly [number, number, number];
+  fillColor: number;
+  fillIntensity: number;
+  fillPos: readonly [number, number, number];
+  rimColor: number;
+  rimIntensity: number;
+  rimPos: readonly [number, number, number];
+  kickerColor: number;
+  kickerIntensity: number;
+  kickerPos: readonly [number, number, number];
+  envIntensity: number;
+  exposure: number;
 }
+
+const LIGHTING_PRESETS: Record<StudioLighting, LightingSpec> = {
+  "dark-rim": {
+    backdrop: "#020305",
+    ambientColor: 0xc8d0dc,
+    ambientIntensity: 0.16,
+    keyColor: 0xffffff,
+    keyIntensity: 1.68,
+    keyPos: [-0.36, 0.78, 0.48],
+    fillColor: 0xd4dce8,
+    fillIntensity: 0.38,
+    fillPos: [0.45, 0.24, -0.34],
+    rimColor: 0xe6eef8,
+    rimIntensity: 1.56,
+    rimPos: [0.18, 0.56, -0.78],
+    kickerColor: 0xcbd5e1,
+    kickerIntensity: 0.48,
+    kickerPos: [-0.55, 0.18, -0.52],
+    envIntensity: 0.52,
+    exposure: 1.06,
+  },
+  office: {
+    backdrop: "#161920",
+    ambientColor: 0xeef2f7,
+    ambientIntensity: 0.34,
+    keyColor: 0xffffff,
+    keyIntensity: 1.38,
+    keyPos: [-0.18, 0.92, 0.34],
+    fillColor: 0xe6ecf5,
+    fillIntensity: 0.72,
+    fillPos: [0.44, 0.52, -0.32],
+    rimColor: 0xf1f5f9,
+    rimIntensity: 0.62,
+    rimPos: [0.12, 0.62, -0.68],
+    kickerColor: 0xdbe2ec,
+    kickerIntensity: 0.16,
+    kickerPos: [-0.45, 0.22, -0.45],
+    envIntensity: 0.64,
+    exposure: 1.06,
+  },
+  daylight: {
+    backdrop: "#22262E",
+    ambientColor: 0xe8eef5,
+    ambientIntensity: 0.34,
+    keyColor: 0xfffef8,
+    keyIntensity: 1.76,
+    keyPos: [-0.45, 0.85, 0.48],
+    fillColor: 0xd8e3f0,
+    fillIntensity: 0.68,
+    fillPos: [0.48, 0.42, -0.38],
+    rimColor: 0xf8fafc,
+    rimIntensity: 0.86,
+    rimPos: [0.22, 0.52, -0.72],
+    kickerColor: 0xe2e8f0,
+    kickerIntensity: 0.20,
+    kickerPos: [-0.48, 0.2, -0.45],
+    envIntensity: 0.74,
+    exposure: 1.1,
+  },
+};
 
 function contactShadow(length: number, width: number) {
   const surface = document.createElement("canvas");
   surface.width = surface.height = 256;
   const ctx = surface.getContext("2d")!;
-  const gradient = ctx.createRadialGradient(128, 128, 12, 128, 128, 126);
-  gradient.addColorStop(0, "#34302770");
-  gradient.addColorStop(0.45, "#34302738");
-  gradient.addColorStop(1, "#34302700");
+  const gradient = ctx.createRadialGradient(128, 128, 10, 128, 128, 126);
+  gradient.addColorStop(0, "rgba(0, 0, 0, 0.88)");
+  gradient.addColorStop(0.48, "rgba(4, 5, 8, 0.46)");
+  gradient.addColorStop(0.78, "rgba(255, 255, 255, 0.024)");
+  gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 256, 256);
+
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.055)";
+  ctx.lineWidth = 1.0;
+  ctx.beginPath();
+  ctx.arc(128, 128, 98, 0, Math.PI * 2);
+  ctx.stroke();
+
   const texture = new CanvasTexture(surface);
   texture.colorSpace = SRGBColorSpace;
-  const plane = new Mesh(new PlaneGeometry(length * 1.4, width * 1.9),
-    new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false }));
+  const plane = new Mesh(
+    new PlaneGeometry(length * 1.48, width * 2.05),
+    new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false }),
+  );
   plane.rotation.x = -Math.PI / 2;
   plane.position.y = -0.0006;
   return plane;
@@ -97,16 +160,207 @@ function tiles(width: number, height: number, stacked: boolean, count: number): 
   });
 }
 
+function solidClaySpec(region: string): { color: string; emissive: string; emissiveIntensity: number; roughness: number } {
+  if (region === "midsole.folds" || region === "midsole.heel") {
+    return { color: "#7dd3fc", emissive: "#0c2438", emissiveIntensity: 0.14, roughness: 0.58 };
+  }
+  if (region === "midsole.bridge") {
+    return { color: "#8c96a4", emissive: "#000000", emissiveIntensity: 0, roughness: 0.70 };
+  }
+  if (region === "midsole.window") {
+    return { color: "#343b46", emissive: "#000000", emissiveIntensity: 0, roughness: 0.84 };
+  }
+  if (region === "outsole.rubber") {
+    return { color: "#1c2026", emissive: "#000000", emissiveIntensity: 0, roughness: 0.88 };
+  }
+  return { color: "#646b75", emissive: "#000000", emissiveIntensity: 0, roughness: 0.76 };
+}
+
+function sketchEdgeSpec(region: string): { color: string; opacity: number } {
+  if (region === "midsole.folds" || region === "midsole.heel") {
+    return { color: "#38bdf8", opacity: 0.92 };
+  }
+  if (region === "midsole.bridge" || region === "midsole.window") {
+    return { color: "#f1f5f9", opacity: 0.74 };
+  }
+  if (region === "outsole.rubber") {
+    return { color: "#64748b", opacity: 0.34 };
+  }
+  return { color: "#e2e8f0", opacity: 0.58 };
+}
+
+export interface TechPackExportOptions {
+  atssl?: AtsslResult | null;
+  proceduralLabel?: string;
+  bridgeAccent?: BridgeFacetAccentOptions;
+  dustShield?: boolean;
+  forceFlow?: boolean;
+}
+
+function buildInflatedWindowGeometry(sourceGeo: BufferGeometry, offsetMeters = 0.00045): BufferGeometry {
+  const geo = sourceGeo.index ? sourceGeo.toNonIndexed() : sourceGeo.clone();
+  if (!geo.getAttribute("normal")) {
+    geo.computeVertexNormals();
+  }
+  const pos = geo.getAttribute("position");
+  const norm = geo.getAttribute("normal");
+  if (pos && norm) {
+    const arr = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      arr[i * 3] = pos.getX(i) + norm.getX(i) * offsetMeters;
+      arr[i * 3 + 1] = pos.getY(i) + norm.getY(i) * offsetMeters;
+      arr[i * 3 + 2] = pos.getZ(i) + norm.getZ(i) * offsetMeters;
+    }
+    geo.setAttribute("position", new BufferAttribute(arr, 3));
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+  }
+  return geo;
+}
+
+function createForceFlowGroup(shoeBounds: Box3): { group: Group; dispose: () => void } {
+  const group = new Group();
+  group.name = "cmf_force_flow_overlay";
+  group.userData.cmfHelper = true;
+
+  const size = shoeBounds.getSize(new Vector3());
+  const min = shoeBounds.min;
+  const max = shoeBounds.max;
+  const len = Math.max(0.2, size.x);
+  const midY = min.y + Math.min(size.y * 0.24, 0.028);
+  const heelY = min.y + Math.min(size.y * 0.36, 0.044);
+  const lowY = min.y + Math.min(size.y * 0.14, 0.015);
+  const toeY = min.y + Math.min(size.y * 0.26, 0.030);
+  const zLat = max.z + 0.0085;
+  const zMed = min.z - 0.0085;
+
+  const geometries: BufferGeometry[] = [];
+  const materials: MeshBasicMaterial[] = [];
+
+  const up = new Vector3(0, 1, 0);
+  const segments: { color: string; points: (z: number) => Vector3[] }[] = [
+    // 1. Heel Strike (落地柔 — Ice Cyan)
+    {
+      color: "#38bdf8",
+      points: (z: number) => [
+        new Vector3(min.x + len * 0.02, heelY + 0.012, z),
+        new Vector3(min.x + len * 0.12, heelY - 0.004, z),
+        new Vector3(min.x + len * 0.24, lowY + 0.004, z),
+        new Vector3(min.x + len * 0.34, lowY + 0.002, z),
+      ],
+    },
+    // 2. Midfoot Arch Transfer (过渡稳 — Titanium White)
+    {
+      color: "#f8fafc",
+      points: (z: number) => [
+        new Vector3(min.x + len * 0.35, lowY + 0.002, z),
+        new Vector3(min.x + len * 0.47, midY + 0.003, z),
+        new Vector3(min.x + len * 0.58, midY + 0.001, z),
+        new Vector3(min.x + len * 0.67, lowY + 0.005, z),
+      ],
+    },
+    // 3. Forefoot Toe-Off (蹬伸顺 — Aerospace Emerald)
+    {
+      color: "#34d399",
+      points: (z: number) => [
+        new Vector3(min.x + len * 0.68, lowY + 0.005, z),
+        new Vector3(min.x + len * 0.79, lowY + 0.006, z),
+        new Vector3(min.x + len * 0.90, toeY - 0.003, z),
+        new Vector3(min.x + len * 0.99, toeY + 0.011, z),
+      ],
+    },
+  ];
+
+  const coneGeo = new ConeGeometry(0.0038, 0.011, 10);
+  const ringGeo = new TorusGeometry(0.0034, 0.0008, 8, 18);
+  geometries.push(coneGeo, ringGeo);
+
+  for (const zSide of [zLat, zMed]) {
+    for (const seg of segments) {
+      const mat = new MeshBasicMaterial({
+        color: seg.color,
+        transparent: true,
+        opacity: 0.92,
+        toneMapped: false,
+      });
+      materials.push(mat);
+
+      const pts = seg.points(zSide);
+      const curve = new CatmullRomCurve3(pts);
+      const tubeGeo = new TubeGeometry(curve, 32, 0.00145, 8, false);
+      geometries.push(tubeGeo);
+
+      const tubeMesh = new Mesh(tubeGeo, mat);
+      tubeMesh.renderOrder = 5;
+      group.add(tubeMesh);
+
+      const tipPos = curve.getPoint(1);
+      const tangent = curve.getTangent(1).normalize();
+      const arrow = new Mesh(coneGeo, mat);
+      arrow.position.copy(tipPos);
+      arrow.quaternion.copy(new Quaternion().setFromUnitVectors(up, tangent));
+      arrow.renderOrder = 5;
+      group.add(arrow);
+
+      const startRing = new Mesh(ringGeo, mat);
+      startRing.position.copy(curve.getPoint(0));
+      startRing.rotation.y = Math.PI / 2;
+      startRing.renderOrder = 5;
+      group.add(startRing);
+    }
+  }
+
+  return {
+    group,
+    dispose: () => {
+      for (const g of geometries) g.dispose();
+      for (const m of materials) m.dispose();
+    },
+  };
+}
+
+function dataTextureToCanvas(texture: DataTexture): CanvasTexture | null {
+  const img = texture.image as { data?: Uint8Array | Uint8ClampedArray; width?: number; height?: number } | undefined;
+  if (!img?.data || !img.width || !img.height || typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const clamped = new Uint8ClampedArray(img.data.length);
+  clamped.set(img.data);
+  ctx.putImageData(new ImageData(clamped, img.width, img.height), 0, 0);
+  const out = new CanvasTexture(canvas);
+  out.wrapS = texture.wrapS;
+  out.wrapT = texture.wrapT;
+  out.repeat.copy(texture.repeat);
+  out.rotation = texture.rotation;
+  out.colorSpace = texture.colorSpace;
+  out.needsUpdate = true;
+  return out;
+}
+
 type ViewerModels =
   | { kind: "cmf"; scene: Group; onPick: (variant: VariantId, region: string) => void }
-  | { kind: "forms"; entries: readonly { scene: Group; label: string; revision: string }[];
-      assignments: Record<string, CmfAssignment> }
-  | { kind: "preview"; scene: Group; detail: boolean; ranges: readonly CmfFaceRange[]; variant: VariantId; highlighted: boolean };
+  | {
+      kind: "forms";
+      entries: readonly { scene: Group; label: string; revision: string }[];
+      assignments: Record<string, CmfAssignment>;
+      patternRecipe?: CmfPatternRecipe;
+    }
+  | {
+      kind: "preview";
+      scene: Group;
+      detail: boolean;
+      ranges: readonly CmfFaceRange[];
+      variant: VariantId;
+      highlighted: boolean;
+    };
 
 export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, initial: CmfProject) {
   const preview = models.kind === "preview" ? models : null;
   const renderer = new WebGLRenderer({ antialias: true, alpha: false });
-  let focus;
+  let focus: ReturnType<typeof traceFocus> | null = null;
   try {
     focus = preview ? traceFocus(preview.scene, preview.ranges) : null;
   } catch (error) {
@@ -116,72 +370,159 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
   }
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = NeutralToneMapping;
-  renderer.toneMappingExposure = 1.0;
-  renderer.domElement.setAttribute("aria-label", preview ? (preview.detail ? "GH 局部实体，高亮追踪部位" : "整鞋 CMF 预览") :
-    models.kind === "forms" ? "三款折纸整鞋同色预览" :
-    initial.asset.manifest.assembly ? "同步旋转的两套整鞋预览" : "同步旋转的两套鞋底预览");
+  renderer.toneMappingExposure = LIGHTING_PRESETS["dark-rim"].exposure;
+  renderer.domElement.setAttribute(
+    "aria-label",
+    preview
+      ? (preview.detail ? "GH 局部实体，高亮追踪部位" : "整鞋 CMF 预览")
+      : models.kind === "forms"
+        ? "三款折纸整鞋同色预览"
+        : initial.asset.manifest.assembly
+          ? "同步旋转的两套整鞋预览"
+          : "同步旋转的两套鞋底预览",
+  );
   host.append(renderer.domElement);
 
   const foldMaterials = models.kind === "forms" || Boolean(shoeFold(initial.asset.manifest));
   const scene = new Scene();
-  scene.background = new Color(BACKDROP);
+  let currentLighting: StudioLighting = "dark-rim";
+  const initialSpec = LIGHTING_PRESETS[currentLighting];
+  scene.background = new Color(initialSpec.backdrop);
   const room = new RoomEnvironment();
   const pmrem = new PMREMGenerator(renderer);
   const environment = pmrem.fromScene(room, 0.03);
   scene.environment = environment.texture;
-  scene.environmentIntensity = foldMaterials ? 0.50 : 0.6;
+  scene.environmentIntensity = foldMaterials ? initialSpec.envIntensity : initialSpec.envIntensity + 0.06;
   pmrem.dispose();
   room.dispose();
-  scene.add(new AmbientLight(0xffffff, 0.12));
-  const key = new DirectionalLight(0xfffcf8, 1.35);
-  key.position.set(-0.36, 0.71, 0.42);
-  const fill = new DirectionalLight(0xf3f5ff, 0.44);
-  fill.position.set(0.38, 0.27, -0.42);
-  scene.add(key, fill);
 
-  const sources = models.kind === "forms" ? models.entries.map(entry => entry.scene) :
-    models.kind === "preview" ? [models.scene] : VARIANT_IDS.map(() => models.scene);
+  const ambient = new AmbientLight(initialSpec.ambientColor, initialSpec.ambientIntensity);
+  const key = new DirectionalLight(initialSpec.keyColor, initialSpec.keyIntensity);
+  key.position.set(...initialSpec.keyPos);
+  const fill = new DirectionalLight(initialSpec.fillColor, initialSpec.fillIntensity);
+  fill.position.set(...initialSpec.fillPos);
+  const rim = new DirectionalLight(initialSpec.rimColor, initialSpec.rimIntensity);
+  rim.position.set(...initialSpec.rimPos);
+  const kicker = new DirectionalLight(initialSpec.kickerColor, initialSpec.kickerIntensity);
+  kicker.position.set(...initialSpec.kickerPos);
+  scene.add(ambient, key, fill, rim, kicker);
+
+  let sources = models.kind === "forms"
+    ? models.entries.map(entry => entry.scene)
+    : models.kind === "preview"
+      ? [models.scene]
+      : VARIANT_IDS.map(() => models.scene);
   const count = sources.length;
-  const bounds = sources.reduce((box, source) => box.union(new Box3().setFromObject(source)), new Box3());
-  const span = bounds.getSize(new Vector3());
-  const midpoint = bounds.getCenter(new Vector3());
-  const offset = new Vector3(-midpoint.x, -bounds.min.y, -midpoint.z);
-  const fitBounds = (preview?.detail && focus ? focus.bounds.clone().expandByVector(new Vector3(0.008, 0.010, 0.002))
-    : bounds.clone()).translate(offset);
+  let bounds = sources.reduce((box, source) => box.union(new Box3().setFromObject(source)), new Box3());
+  let span = bounds.getSize(new Vector3());
+  let midpoint = bounds.getCenter(new Vector3());
+  let offset = new Vector3(-midpoint.x, -bounds.min.y, -midpoint.z);
+  let fitBounds = (
+    preview?.detail && focus
+      ? focus.bounds.clone().expandByVector(new Vector3(0.008, 0.010, 0.002))
+      : bounds.clone()
+  ).translate(offset);
+
   const highlightMaterial = focus ? new MeshBasicMaterial({
-    color: "#f38a46", opacity: preview?.detail ? 0.52 : 0.46, transparent: true, depthWrite: false,
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false,
+    color: "#38bdf8",
+    opacity: preview?.detail ? 0.54 : 0.44,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    toneMapped: false,
   }) : null;
+
   let previewVariant = preview?.variant ?? "A";
-  const highlights: Mesh[] = [];
-  const shadow = contactShadow(span.x, span.z);
+  let previewHighlighted = preview?.highlighted ?? false;
+  let activeFocusParts: ReadonlySet<string> | null = null;
+  let revealStage: CmfRevealStage = preview?.detail ? "solid" : "cmf";
+  let bridgeAccentState: BridgeFacetAccentOptions = {
+    enabled: false,
+    facetIndex: 0,
+    color: DEFAULT_BRIDGE_FACET_COLOR,
+  };
+  let dustShieldEnabled = false;
+  let forceFlowEnabled = false;
+  let bridgePartition: BridgeFacetPartition | null = null;
+  let ownedProceduralSource: Group | null = null;
+
+  const highlights: { mesh: Mesh; part?: string }[] = [];
+  let shadow = contactShadow(span.x, span.z);
   scene.add(shadow);
+
+  interface SketchEdgeOverlay {
+    lines: LineSegments;
+    geometry: EdgesGeometry;
+    material: LineBasicMaterial;
+    targetOpacity: number;
+  }
 
   interface RenderPart {
     region: string;
     layer: CmfLayer;
     mesh: Mesh;
     material: MeshPhysicalMaterial;
+    baseMap: DataTexture | null;
+    baseNormalMap: DataTexture | null;
+    baseRoughnessMap: DataTexture | null;
+    baseNormalScale: number;
+    baseSheen: number;
+    upperUniforms: UpperShaderUniforms | null;
+    midsoleUniforms: MidsoleShaderUniforms | null;
+    sketchEdge: SketchEdgeOverlay | null;
   }
-  const frames = sources.map(source => {
+
+  interface DustShieldOverlay {
+    mesh: Mesh;
+    edges: LineSegments;
+    geometry: BufferGeometry;
+    edgeGeometry: EdgesGeometry;
+    material: MeshPhysicalMaterial;
+    edgeMaterial: LineBasicMaterial;
+  }
+
+  interface FrameState {
+    root: Group;
+    parts: RenderPart[];
+    bridgeHostMesh: Mesh | null;
+    bridgeAccentMesh: Mesh | null;
+    dustShields: DustShieldOverlay[];
+    forceFlow: { group: Group; dispose: () => void } | null;
+  }
+
+  function buildFrameState(source: Group): FrameState {
     const parts: RenderPart[] = [];
     const root = source.clone(true);
     root.position.add(offset);
+    root.updateMatrixWorld(true);
+    const frameBox = new Box3().setFromObject(root);
+    const shoeMetrics: ShoeBoundsMetrics = {
+      min: frameBox.min.clone(),
+      size: frameBox.getSize(new Vector3()),
+    };
+    let bridgeMesh: Mesh | null = null;
+    let fallbackFoldMesh: Mesh | null = null;
+
     root.traverse(node => {
       if (!(node instanceof Mesh)) return;
       const region = String(node.userData.cmfRegion);
-      const layer = node.userData.cmfLayer as CmfLayer;
+      const layer = (node.userData.cmfLayer as CmfLayer | undefined) ?? "base";
       if (preview?.detail && region.startsWith("upper.")) {
         node.visible = false;
         return;
       }
       const mask = node.material instanceof MeshStandardMaterial ? node.material.map : null;
-      const material = new MeshPhysicalMaterial({ metalness: 0, envMapIntensity: 0.8 });
+      const material = new MeshPhysicalMaterial({ metalness: 0, envMapIntensity: 0.88 });
+      let upperUniforms: UpperShaderUniforms | null = null;
+      let midsoleUniforms: MidsoleShaderUniforms | null = null;
+
       if (layer === "film" || layer === "print") {
         material.map = mask;
         material.polygonOffset = true;
-        material.polygonOffsetFactor = -1;
-        material.polygonOffsetUnits = -1;
+        material.polygonOffsetFactor = layer === "print" ? -2 : -1;
+        material.polygonOffsetUnits = layer === "print" ? -2 : -1;
       }
       if (layer === "film") {
         material.transparent = true;
@@ -195,20 +536,99 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
         material.bumpMap = mask.clone();
         material.bumpMap.colorSpace = NoColorSpace;
         material.bumpMap.needsUpdate = true;
+        node.renderOrder = 3;
+      }
+      if (layer === "base") {
+        if (
+          region === "upper.vamp" || region === "upper.lateral" ||
+          region === "upper.medial" || region === "upper.heel" || region === "upper.tongue"
+        ) {
+          upperUniforms = applyShoeCmfShader(material, shoeMetrics, region === "upper.tongue");
+        } else if (region.startsWith("midsole.")) {
+          midsoleUniforms = applyMidsoleCmfShader(material, shoeMetrics, region);
+        }
       }
       node.material = material;
-      parts.push({ region, layer, mesh: node, material });
+      parts.push({
+        region,
+        layer,
+        mesh: node,
+        material,
+        baseMap: null,
+        baseNormalMap: null,
+        baseRoughnessMap: null,
+        baseNormalScale: 0.6,
+        baseSheen: 0,
+        upperUniforms,
+        midsoleUniforms,
+        sketchEdge: null,
+      });
+
+      if (layer === "base") {
+        if (node.name === "cmf_midsole_bridge" || region === "midsole.bridge") {
+          bridgeMesh = node;
+        } else if (!fallbackFoldMesh && (node.name === "cmf_midsole_folds" || region === "midsole.folds")) {
+          fallbackFoldMesh = node;
+        }
+      }
     });
     for (const overlay of focus?.overlays ?? []) {
-      const mesh = new Mesh(overlay.geometry, highlightMaterial!);
+      const overlayMeta = overlay as { node: string; geometry: typeof overlay.geometry; part?: string };
+      const mesh = new Mesh(overlayMeta.geometry, highlightMaterial!);
       mesh.renderOrder = 4;
-      mesh.visible = preview!.highlighted;
-      root.getObjectByName(overlay.node)!.add(mesh);
-      highlights.push(mesh);
+      mesh.visible = previewHighlighted;
+      root.getObjectByName(overlayMeta.node)?.add(mesh);
+      highlights.push({ mesh, part: overlayMeta.part });
     }
     scene.add(root);
-    return { root, parts };
-  });
+    return {
+      root,
+      parts,
+      bridgeHostMesh: bridgeMesh ?? fallbackFoldMesh,
+      bridgeAccentMesh: null,
+      dustShields: [],
+      forceFlow: null,
+    };
+  }
+
+  function disposeFrameState(frame: FrameState) {
+    if (frame.bridgeAccentMesh) {
+      frame.bridgeAccentMesh.removeFromParent();
+      frame.bridgeAccentMesh.geometry.dispose();
+      (frame.bridgeAccentMesh.material as MeshPhysicalMaterial).dispose();
+      frame.bridgeAccentMesh = null;
+    }
+    for (const shield of frame.dustShields) {
+      shield.mesh.removeFromParent();
+      shield.geometry.dispose();
+      shield.edgeGeometry.dispose();
+      shield.material.dispose();
+      shield.edgeMaterial.dispose();
+    }
+    frame.dustShields.length = 0;
+    if (frame.forceFlow) {
+      frame.forceFlow.group.removeFromParent();
+      frame.forceFlow.dispose();
+      frame.forceFlow = null;
+    }
+    for (const part of frame.parts) {
+      if (part.layer === "base") {
+        part.baseNormalMap?.dispose();
+        part.baseRoughnessMap?.dispose();
+        part.baseMap?.dispose();
+      } else {
+        part.material.bumpMap?.dispose();
+      }
+      if (part.sketchEdge) {
+        part.sketchEdge.geometry.dispose();
+        part.sketchEdge.material.dispose();
+      }
+      part.material.dispose();
+    }
+    frame.root.removeFromParent();
+  }
+
+  let frames: FrameState[] = sources.map(buildFrameState);
   scene.updateMatrixWorld(true);
 
   const camera = new PerspectiveCamera(34, 1, 0.0005, Math.max(5, span.length() * 25));
@@ -219,14 +639,30 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
   controls.maxDistance = span.length() * 4;
   controls.maxPolarAngle = Math.PI - 0.001;
   controls.rotateSpeed = 0.82;
+  const controlsAdapter: OrbitControlsLike = {
+    target: controls.target,
+    update: () => controls.update(),
+    addEventListener: (type, listener) => {
+      if (type === "start") controls.addEventListener("start", listener);
+    },
+    removeEventListener: (type, listener) => {
+      if (type === "start") controls.removeEventListener("start", listener);
+    },
+  };
   const ray = new Raycaster();
+
   let size = { width: 1, height: 1 };
   let stacked = false;
   let previousView: CmfView | undefined;
   let lastProject = initial;
+  let disposed = false;
+
+  let cameraTimeline: gsap.core.Timeline | null = null;
+  let lightingTimeline: gsap.core.Timeline | null = null;
+  let revealTimeline: gsap.core.Timeline | null = null;
 
   function render(width = size.width, height = size.height, stack = stacked) {
-    if (width < 2 || height < 2) return;
+    if (disposed || width < 2 || height < 2) return;
     renderer.setScissorTest(true);
     tiles(width, height, stack, count).forEach((tile, index) => {
       frames.forEach(({ root }, i) => { root.visible = i === index; });
@@ -257,61 +693,223 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     return distance * 1.16;
   }
 
-  function changeView(view: CmfView) {
+  function computeCameraPose(view: CmfView): { position: Vector3; target: Vector3 } {
     const direction = new Vector3(0.24, 0.34, 1);
-    controls.target.set(0, span.y * 0.46, 0);
+    const target = new Vector3(0, span.y * 0.46, 0);
     if (view === "lateral") direction.set(0, models.kind === "forms" ? 0 : 0.08, 1);
     if (view === "medial") direction.set(0, 0.1, -1);
     if (view === "top") direction.set(0, 1, 0.001);
     if (view === "bottom") direction.set(0, -1, 0.001);
     if (view === "detail") {
       direction.set(-0.32, 0.32, 1);
-      controls.target.x = -span.x * 0.25;
-      controls.target.y = span.y * 0.53;
+      target.x = -span.x * 0.25;
+      target.y = span.y * 0.53;
     }
     if (view === "upperDetail") {
       direction.set(0.3, 0.68, 1);
-      controls.target.set(span.x * 0.24, span.y * 0.52, span.z * 0.13);
+      target.set(span.x * 0.24, span.y * 0.52, span.z * 0.13);
     }
     if (preview?.detail) {
-      fitBounds.getCenter(controls.target);
+      fitBounds.getCenter(target);
       direction.set(-0.075, 0.13, 1);
     }
     direction.normalize();
     const panel = tiles(Math.max(2, size.width), Math.max(2, size.height), stacked, count)[0];
     const zoom = preview?.detail ? 0.94 : view === "detail" ? 0.60 : view === "upperDetail" ? 0.59 : 1;
-    const distance = cameraDistance(direction, controls.target, panel) * zoom;
-    camera.position.copy(controls.target).addScaledVector(direction, distance);
-    camera.lookAt(controls.target);
-    controls.update();
+    const distance = cameraDistance(direction, target, panel) * zoom;
+    const position = target.clone().addScaledVector(direction, distance);
+    return { position, target };
   }
 
-  function applyMaterial(material: MeshPhysicalMaterial, assignment: CmfAssignment) {
-    const finish = FINISHES[assignment.finish];
-    material.color.set(assignment.color);
-    material.roughness = finish.roughness;
-    material.clearcoat = finish.clearcoat;
-    material.clearcoatRoughness = Math.max(0.15, finish.roughness * 0.75);
-    material.sheen = isKnitMaterial(assignment.material) ? (foldMaterials ? 0.36 : 0.62) : 0;
-    material.sheenColor.set(assignment.color);
-    material.sheenRoughness = 0.76;
+  function setView(view: CmfView, options?: { instant?: boolean }) {
+    previousView = view;
+    const { position, target } = computeCameraPose(view);
+    const instant = Boolean(options?.instant) || prefersReducedMotion();
+    cameraTimeline?.kill();
+    cameraTimeline = null;
+    if (instant) {
+      controls.target.copy(target);
+      camera.position.copy(position);
+      camera.lookAt(controls.target);
+      controls.update();
+      render();
+      return;
+    }
+    cameraTimeline = tweenCamera({
+      camera,
+      controls: controlsAdapter,
+      position,
+      target,
+      duration: DURATION_MED * 1.15,
+      ease: EASE_OUT,
+      onUpdate: () => render(),
+      onComplete: () => {
+        cameraTimeline = null;
+        render();
+      },
+    });
+  }
+
+  function setLighting(preset: StudioLighting, options?: { instant?: boolean }) {
+    currentLighting = preset;
+    const spec = LIGHTING_PRESETS[preset];
+    const targetBg = new Color(spec.backdrop);
+    const targetAmbient = new Color(spec.ambientColor);
+    const targetKey = new Color(spec.keyColor);
+    const targetFill = new Color(spec.fillColor);
+    const targetRim = new Color(spec.rimColor);
+    const targetKicker = new Color(spec.kickerColor);
+    const targetEnv = foldMaterials ? spec.envIntensity : spec.envIntensity + 0.06;
+
+    lightingTimeline?.kill();
+    lightingTimeline = null;
+
+    if (options?.instant || prefersReducedMotion()) {
+      (scene.background as Color).copy(targetBg);
+      ambient.color.copy(targetAmbient);
+      ambient.intensity = spec.ambientIntensity;
+      key.color.copy(targetKey);
+      key.intensity = spec.keyIntensity;
+      key.position.set(...spec.keyPos);
+      fill.color.copy(targetFill);
+      fill.intensity = spec.fillIntensity;
+      fill.position.set(...spec.fillPos);
+      rim.color.copy(targetRim);
+      rim.intensity = spec.rimIntensity;
+      rim.position.set(...spec.rimPos);
+      kicker.color.copy(targetKicker);
+      kicker.intensity = spec.kickerIntensity;
+      kicker.position.set(...spec.kickerPos);
+      scene.environmentIntensity = targetEnv;
+      renderer.toneMappingExposure = spec.exposure;
+      render();
+      return;
+    }
+
+    const bg = scene.background as Color;
+    lightingTimeline = gsap.timeline({
+      defaults: { duration: DURATION_MED * 0.85, ease: EASE_OUT },
+      onUpdate: () => render(),
+      onComplete: () => {
+        lightingTimeline = null;
+        render();
+      },
+    });
+    lightingTimeline
+      .to(bg, { r: targetBg.r, g: targetBg.g, b: targetBg.b }, 0)
+      .to(ambient.color, { r: targetAmbient.r, g: targetAmbient.g, b: targetAmbient.b }, 0)
+      .to(ambient, { intensity: spec.ambientIntensity }, 0)
+      .to(key.color, { r: targetKey.r, g: targetKey.g, b: targetKey.b }, 0)
+      .to(key, { intensity: spec.keyIntensity }, 0)
+      .to(key.position, { x: spec.keyPos[0], y: spec.keyPos[1], z: spec.keyPos[2] }, 0)
+      .to(fill.color, { r: targetFill.r, g: targetFill.g, b: targetFill.b }, 0)
+      .to(fill, { intensity: spec.fillIntensity }, 0)
+      .to(fill.position, { x: spec.fillPos[0], y: spec.fillPos[1], z: spec.fillPos[2] }, 0)
+      .to(rim.color, { r: targetRim.r, g: targetRim.g, b: targetRim.b }, 0)
+      .to(rim, { intensity: spec.rimIntensity }, 0)
+      .to(rim.position, { x: spec.rimPos[0], y: spec.rimPos[1], z: spec.rimPos[2] }, 0)
+      .to(kicker.color, { r: targetKicker.r, g: targetKicker.g, b: targetKicker.b }, 0)
+      .to(kicker, { intensity: spec.kickerIntensity }, 0)
+      .to(kicker.position, { x: spec.kickerPos[0], y: spec.kickerPos[1], z: spec.kickerPos[2] }, 0)
+      .to(scene, { environmentIntensity: targetEnv }, 0)
+      .to(renderer, { toneMappingExposure: spec.exposure }, 0);
+  }
+
+  function ensureSketchEdge(part: RenderPart): SketchEdgeOverlay {
+    if (part.sketchEdge) return part.sketchEdge;
+    const edgeSpec = sketchEdgeSpec(part.region);
+    const geometry = new EdgesGeometry(part.mesh.geometry, 24);
+    const material = new LineBasicMaterial({
+      color: edgeSpec.color,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const lines = new LineSegments(geometry, material);
+    lines.renderOrder = 3;
+    lines.visible = false;
+    part.mesh.add(lines);
+    part.sketchEdge = { lines, geometry, material, targetOpacity: edgeSpec.opacity };
+    return part.sketchEdge;
+  }
+
+  function syncBaseTextures(part: RenderPart, assignment: CmfAssignment) {
+    const { material } = part;
     if (material.userData.materialPreset !== assignment.material) {
-      material.bumpMap?.dispose();
-      material.map?.dispose();
-      material.bumpMap = pattern(assignment.material);
-      material.map = assignment.knit ? pattern(assignment.material, foldMaterials ? "woven" : "color") : null;
+      part.baseNormalMap?.dispose();
+      part.baseRoughnessMap?.dispose();
+      part.baseMap?.dispose();
+      const pbr = getPbrTextureSet(assignment.material);
+      part.baseMap = pbr.albedo;
+      part.baseNormalMap = pbr.normalMap;
+      part.baseRoughnessMap = pbr.roughnessMap;
       material.userData.materialPreset = assignment.material;
-      material.needsUpdate = true;
     }
     const repeat = 1000 / assignment.repeatMm;
     const radians = (assignment.knit?.directionDeg ?? 0) * Math.PI / 180;
-    for (const texture of [material.bumpMap, material.map]) {
+    for (const texture of [part.baseMap, part.baseNormalMap, part.baseRoughnessMap]) {
       if (!texture) continue;
       texture.repeat.setScalar(repeat);
       texture.rotation = radians;
     }
-    const fiberDepth = foldMaterials && assignment.knit ? 1.4 : 1;
-    material.bumpScale = MATERIALS[assignment.material].bump * (assignment.knit?.relief ?? 1) * fiberDepth;
+    part.baseNormalScale = normalStrengthForMaterial(assignment.material, assignment.knit?.relief ?? 1, foldMaterials);
+    part.baseSheen = isKnitMaterial(assignment.material) ? (foldMaterials ? 0.34 : 0.58) : 0;
+  }
+
+  function syncPartShaders(part: RenderPart, recipe: CmfPatternRecipe, enabled: boolean) {
+    if (part.upperUniforms) syncUpperShaderUniforms(part.upperUniforms, recipe, enabled);
+    if (part.midsoleUniforms) syncMidsoleShaderUniforms(part.midsoleUniforms, recipe, enabled);
+  }
+
+  function applyMaterial(part: RenderPart, assignment: CmfAssignment, recipe: CmfPatternRecipe) {
+    const { material } = part;
+    const finish = FINISHES[assignment.finish];
+    const isFrosted = assignment.finish === "frosted";
+    const wasTransmissive = material.transmission > 0;
+    syncBaseTextures(part, assignment);
+    syncPartShaders(part, recipe, true);
+
+    material.color.set(assignment.color);
+    material.emissive.set(0x000000);
+    material.emissiveIntensity = 0;
+    material.roughness = isFrosted ? 0.30 : finish.roughness;
+    material.clearcoat = isFrosted ? 0.18 : finish.clearcoat;
+    material.clearcoatRoughness = Math.max(0.15, finish.roughness * 0.75);
+    material.sheen = part.baseSheen;
+    material.sheenColor.set(assignment.color);
+    material.sheenRoughness = 0.76;
+    material.wireframe = false;
+    material.opacity = 1;
+    material.transparent = false;
+    material.depthWrite = true;
+    material.polygonOffset = false;
+
+    if (isFrosted) {
+      material.transmission = 0.56;
+      material.ior = 1.48;
+      material.thickness = 0.008;
+      material.attenuationDistance = 0.035;
+      material.attenuationColor.set(assignment.color);
+    } else {
+      material.transmission = 0;
+      material.thickness = 0;
+    }
+
+    const mapsChanged =
+      material.map !== part.baseMap ||
+      material.normalMap !== part.baseNormalMap ||
+      material.roughnessMap !== part.baseRoughnessMap ||
+      material.bumpMap !== null;
+    material.map = part.baseMap;
+    material.normalMap = part.baseNormalMap;
+    material.roughnessMap = part.baseRoughnessMap;
+    material.normalScale.set(part.baseNormalScale, part.baseNormalScale);
+    material.bumpMap = null;
+    material.bumpScale = 0;
+    if (mapsChanged || wasTransmissive !== isFrosted) {
+      material.needsUpdate = true;
+    }
   }
 
   function applyProcess(part: RenderPart, assignment: CmfAssignment) {
@@ -335,25 +933,562 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     }
   }
 
+  function paletteForFrame(project: CmfProject, frameIndex: number): Record<string, CmfAssignment> {
+    if (models.kind === "forms") return models.assignments;
+    return project.variants[preview ? previewVariant : VARIANT_IDS[frameIndex]].assignments;
+  }
+
+  function patternRecipeForFrame(project: CmfProject, frameIndex: number): CmfPatternRecipe {
+    if (models.kind === "forms") return models.patternRecipe ?? defaultPatternRecipe("A");
+    const vid = preview ? previewVariant : VARIANT_IDS[frameIndex];
+    return project.variants[vid].patternRecipe ?? defaultPatternRecipe(vid);
+  }
+
+  function setRevealStage(stage: CmfRevealStage, options?: { instant?: boolean }) {
+    revealStage = stage;
+    revealTimeline?.kill();
+    revealTimeline = null;
+
+    const instant = Boolean(options?.instant) || prefersReducedMotion();
+    const duration = instant ? 0 : DURATION_MED * 0.9;
+
+    const tl = instant ? null : gsap.timeline({
+      defaults: { duration, ease: EASE_OUT },
+      onUpdate: () => render(),
+      onComplete: () => {
+        revealTimeline = null;
+        render();
+      },
+    });
+    if (tl) revealTimeline = tl;
+
+    frames.forEach(({ parts }, frameIndex) => {
+      const palette = paletteForFrame(lastProject, frameIndex);
+      const patternRecipe = patternRecipeForFrame(lastProject, frameIndex);
+      for (const part of parts) {
+        const assignment = palette[part.region];
+        const isUpper = part.region.startsWith("upper.");
+
+        if (part.layer !== "base") {
+          if (stage === "cmf" && !preview?.detail) {
+            applyProcess(part, assignment);
+            if (tl && part.mesh.visible) {
+              const targetOpacity = part.layer === "film" ? (assignment.film?.strength ?? 0.25) : 1;
+              if (part.layer === "film") {
+                part.material.opacity = 0;
+                tl.to(part.material, { opacity: targetOpacity }, 0);
+              }
+            }
+          } else {
+            part.mesh.visible = false;
+          }
+          continue;
+        }
+
+        const { material } = part;
+        syncBaseTextures(part, assignment);
+
+        if (stage === "sketch") {
+          syncPartShaders(part, patternRecipe, false);
+          const isFold = part.region === "midsole.folds" || part.region === "midsole.heel";
+          const targetColor = new Color(isUpper ? "#e2e8f0" : isFold ? "#0e1520" : "#090c12");
+          const targetEmissive = new Color(isUpper ? "#94a3b8" : isFold ? "#1e3a5f" : "#0a101a");
+          const targetEmissiveIntensity = isUpper ? 0.16 : isFold ? 0.22 : 0.10;
+          const targetOpacity = isUpper ? 0.08 : 0.24;
+
+          const hadMaps =
+            material.map !== null ||
+            material.normalMap !== null ||
+            material.roughnessMap !== null ||
+            material.bumpMap !== null ||
+            material.transmission > 0;
+          material.map = null;
+          material.normalMap = null;
+          material.roughnessMap = null;
+          material.bumpMap = null;
+          material.bumpScale = 0;
+          material.sheen = 0;
+          material.transmission = 0;
+          material.thickness = 0;
+          material.wireframe = isUpper;
+          material.transparent = true;
+          material.depthWrite = false;
+          material.polygonOffset = !isUpper;
+          material.polygonOffsetFactor = !isUpper ? 1 : 0;
+          material.polygonOffsetUnits = !isUpper ? 1 : 0;
+          if (hadMaps || !material.transparent) material.needsUpdate = true;
+
+          const edge = !isUpper ? ensureSketchEdge(part) : null;
+          if (edge) edge.lines.visible = true;
+
+          if (instant || !tl) {
+            material.color.copy(targetColor);
+            material.emissive.copy(targetEmissive);
+            material.emissiveIntensity = targetEmissiveIntensity;
+            material.opacity = targetOpacity;
+            material.roughness = 0.68;
+            material.clearcoat = 0;
+            if (edge) edge.material.opacity = edge.targetOpacity;
+          } else {
+            tl.to(material.color, { r: targetColor.r, g: targetColor.g, b: targetColor.b }, 0)
+              .to(material.emissive, { r: targetEmissive.r, g: targetEmissive.g, b: targetEmissive.b }, 0)
+              .to(material, {
+                emissiveIntensity: targetEmissiveIntensity,
+                opacity: targetOpacity,
+                roughness: 0.68,
+                clearcoat: 0,
+              }, 0);
+            if (edge) {
+              tl.to(edge.material, { opacity: edge.targetOpacity }, 0);
+            }
+          }
+          continue;
+        }
+
+        if (stage === "solid") {
+          syncPartShaders(part, patternRecipe, false);
+          const clay = solidClaySpec(part.region);
+          const targetColor = new Color(isUpper ? "#e2e8f0" : clay.color);
+          const targetEmissive = new Color(isUpper ? "#000000" : clay.emissive);
+          const targetEmissiveIntensity = isUpper ? 0 : clay.emissiveIntensity;
+          const targetOpacity = isUpper ? 0.09 : 1;
+          const targetRoughness = isUpper ? 0.38 : clay.roughness;
+          const targetClearcoat = isUpper ? 0.10 : 0.05;
+
+          const hadMaps =
+            material.map !== null ||
+            material.normalMap !== null ||
+            material.roughnessMap !== null ||
+            material.bumpMap !== null ||
+            material.transmission > 0;
+          material.map = null;
+          material.normalMap = null;
+          material.roughnessMap = null;
+          material.bumpMap = null;
+          material.bumpScale = 0;
+          material.sheen = 0;
+          material.transmission = 0;
+          material.thickness = 0;
+          material.wireframe = false;
+          material.polygonOffset = false;
+          if (isUpper) {
+            material.transparent = true;
+            material.depthWrite = false;
+          } else if (instant || material.opacity >= 0.99) {
+            material.transparent = false;
+            material.depthWrite = true;
+          } else {
+            material.transparent = true;
+            material.depthWrite = false;
+          }
+          if (hadMaps) material.needsUpdate = true;
+
+          const edge = part.sketchEdge;
+          if (instant || !tl) {
+            material.color.copy(targetColor);
+            material.emissive.copy(targetEmissive);
+            material.emissiveIntensity = targetEmissiveIntensity;
+            material.opacity = targetOpacity;
+            material.roughness = targetRoughness;
+            material.clearcoat = targetClearcoat;
+            if (edge) {
+              edge.material.opacity = 0;
+              edge.lines.visible = false;
+            }
+          } else {
+            tl.to(material.color, { r: targetColor.r, g: targetColor.g, b: targetColor.b }, 0)
+              .to(material.emissive, { r: targetEmissive.r, g: targetEmissive.g, b: targetEmissive.b }, 0)
+              .to(material, {
+                emissiveIntensity: targetEmissiveIntensity,
+                opacity: targetOpacity,
+                roughness: targetRoughness,
+                clearcoat: targetClearcoat,
+                onComplete: () => {
+                  if (!isUpper && revealStage === "solid") {
+                    material.transparent = false;
+                    material.depthWrite = true;
+                    material.needsUpdate = true;
+                  }
+                },
+              }, 0);
+            if (edge) {
+              tl.to(edge.material, {
+                opacity: 0,
+                onComplete: () => {
+                  if (revealStage !== "sketch") edge.lines.visible = false;
+                },
+              }, 0);
+            }
+          }
+          continue;
+        }
+
+        // stage === "cmf"
+        const finish = FINISHES[assignment.finish];
+        const isFrosted = assignment.finish === "frosted";
+        const targetColor = new Color(assignment.color);
+        const targetRoughness = isFrosted ? 0.30 : finish.roughness;
+        const targetClearcoat = isFrosted ? 0.18 : finish.clearcoat;
+        const targetTransmission = isFrosted ? 0.56 : 0;
+        const edge = part.sketchEdge;
+
+        if (instant || !tl) {
+          applyMaterial(part, assignment, patternRecipe);
+          if (edge) {
+            edge.material.opacity = 0;
+            edge.lines.visible = false;
+          }
+        } else {
+          syncPartShaders(part, patternRecipe, true);
+          const mapsNeedRestore =
+            material.map !== part.baseMap ||
+            material.normalMap !== part.baseNormalMap ||
+            material.roughnessMap !== part.baseRoughnessMap ||
+            material.bumpMap !== null;
+          const wasTransmissive = material.transmission > 0;
+          material.wireframe = false;
+          material.polygonOffset = false;
+          material.map = part.baseMap;
+          material.normalMap = part.baseNormalMap;
+          material.roughnessMap = part.baseRoughnessMap;
+          material.normalScale.set(part.baseNormalScale, part.baseNormalScale);
+          material.bumpMap = null;
+          material.bumpScale = 0;
+          material.sheenColor.set(assignment.color);
+          material.sheenRoughness = 0.76;
+          material.clearcoatRoughness = Math.max(0.15, finish.roughness * 0.75);
+          if (isFrosted) {
+            material.ior = 1.48;
+            material.thickness = 0.008;
+            material.attenuationDistance = 0.035;
+            material.attenuationColor.set(assignment.color);
+          }
+          if (material.opacity < 0.99) {
+            material.transparent = true;
+            material.depthWrite = false;
+          }
+          if (mapsNeedRestore || wasTransmissive !== isFrosted) {
+            material.needsUpdate = true;
+          }
+          tl.to(material.color, { r: targetColor.r, g: targetColor.g, b: targetColor.b }, 0)
+            .to(material.emissive, { r: 0, g: 0, b: 0 }, 0)
+            .to(material, {
+              emissiveIntensity: 0,
+              opacity: 1,
+              roughness: targetRoughness,
+              clearcoat: targetClearcoat,
+              sheen: part.baseSheen,
+              transmission: targetTransmission,
+              onComplete: () => {
+                if (revealStage === "cmf") {
+                  material.transparent = false;
+                  material.depthWrite = true;
+                  if (!isFrosted) material.thickness = 0;
+                  material.needsUpdate = true;
+                }
+              },
+            }, 0);
+          if (edge) {
+            tl.to(edge.material, {
+              opacity: 0,
+              onComplete: () => {
+                if (revealStage !== "sketch") edge.lines.visible = false;
+              },
+            }, 0);
+          }
+        }
+      }
+    });
+
+    if (instant) render();
+    syncTechOverlaysVisibility();
+  }
+
+  function ensureBridgePartition(): BridgeFacetPartition | null {
+    if (bridgePartition) return bridgePartition;
+    const hostMesh = frames[0]?.bridgeHostMesh;
+    if (!hostMesh) return null;
+    bridgePartition = partitionBridgeFacets(hostMesh.geometry, 18);
+    return bridgePartition;
+  }
+
+  function syncTechOverlaysVisibility() {
+    const showOverlays = revealStage !== "sketch";
+    for (const frame of frames) {
+      if (frame.bridgeAccentMesh) {
+        frame.bridgeAccentMesh.visible = bridgeAccentState.enabled && showOverlays;
+      }
+      for (const shield of frame.dustShields) {
+        shield.mesh.visible = dustShieldEnabled && showOverlays;
+      }
+      if (frame.forceFlow) {
+        frame.forceFlow.group.visible = forceFlowEnabled;
+      }
+    }
+  }
+
+  function setBridgeFacetAccent(options: BridgeFacetAccentOptions) {
+    bridgeAccentState = { ...options };
+    const partition = ensureBridgePartition();
+    for (const frame of frames) {
+      if (frame.bridgeAccentMesh) {
+        frame.bridgeAccentMesh.removeFromParent();
+        frame.bridgeAccentMesh.geometry.dispose();
+        (frame.bridgeAccentMesh.material as MeshPhysicalMaterial).dispose();
+        frame.bridgeAccentMesh = null;
+      }
+      if (options.enabled && partition && partition.clusterCount > 0 && frame.bridgeHostMesh) {
+        const mesh = partition.createFacetMesh(options.facetIndex, options.color);
+        mesh.userData.cmfOverlay = "bridge-facet";
+        mesh.visible = revealStage !== "sketch";
+        frame.bridgeHostMesh.add(mesh);
+        frame.bridgeAccentMesh = mesh;
+      }
+    }
+    render();
+  }
+
+  function getBridgeFacetCount(): number {
+    return ensureBridgePartition()?.clusterCount ?? 0;
+  }
+
+  function setDustShield(enabled: boolean) {
+    dustShieldEnabled = enabled;
+    for (const frame of frames) {
+      if (enabled && frame.dustShields.length === 0) {
+        for (const part of frame.parts) {
+          if (part.layer !== "base" || part.region !== "midsole.window") continue;
+          const geometry = buildInflatedWindowGeometry(part.mesh.geometry, 0.00045);
+          const material = new MeshPhysicalMaterial({
+            color: "#d4e3df",
+            transmission: 0.62,
+            roughness: 0.22,
+            metalness: 0,
+            ior: 1.48,
+            thickness: 0.008,
+            transparent: true,
+            opacity: 0.72,
+            clearcoat: 0.24,
+            clearcoatRoughness: 0.2,
+            attenuationDistance: 0.032,
+            attenuationColor: new Color("#bed6d0"),
+            side: DoubleSide,
+            depthWrite: false,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -1,
+          });
+          const shieldMesh = new Mesh(geometry, material);
+          shieldMesh.name = "cmf_dust_shield_tpu";
+          shieldMesh.renderOrder = 3;
+          shieldMesh.userData.cmfOverlay = "dust-shield";
+
+          const edgeGeometry = new EdgesGeometry(geometry, 32);
+          const edgeMaterial = new LineBasicMaterial({
+            color: "#94d2bd",
+            transparent: true,
+            opacity: 0.34,
+            depthWrite: false,
+            toneMapped: false,
+          });
+          const edges = new LineSegments(edgeGeometry, edgeMaterial);
+          edges.renderOrder = 4;
+          edges.userData.cmfHelper = true;
+          shieldMesh.add(edges);
+
+          part.mesh.add(shieldMesh);
+          frame.dustShields.push({ mesh: shieldMesh, edges, geometry, edgeGeometry, material, edgeMaterial });
+        }
+      }
+      for (const shield of frame.dustShields) {
+        shield.mesh.visible = enabled && revealStage !== "sketch";
+      }
+    }
+    render();
+  }
+
+  function setForceFlow(enabled: boolean) {
+    forceFlowEnabled = enabled;
+    for (const frame of frames) {
+      if (enabled && !frame.forceFlow) {
+        const localBox = new Box3().setFromObject(frame.root).translate(frame.root.position.clone().negate());
+        frame.forceFlow = createForceFlowGroup(localBox);
+        frame.root.add(frame.forceFlow.group);
+      }
+      if (frame.forceFlow) {
+        frame.forceFlow.group.visible = enabled;
+      }
+    }
+    render();
+  }
+
+  async function loadProcedural(baseAsset: CmfAsset, parts: readonly SolidPart[]): Promise<void> {
+    if (disposed || models.kind !== "cmf") return;
+    const baseScene = await loadCmfScene(baseAsset);
+    if (disposed) {
+      disposeAssetScene(baseScene);
+      return;
+    }
+    const mounted = mountProceduralSoleOnUpper(baseScene, parts);
+    disposeAssetScene(baseScene);
+
+    // Tear down existing frames cleanly
+    for (const frame of frames) disposeFrameState(frame);
+    if (ownedProceduralSource) {
+      disposeAssetScene(ownedProceduralSource);
+      ownedProceduralSource = null;
+    } else if (!preview) {
+      new Set(sources).forEach(disposeAssetScene);
+    }
+    ownedProceduralSource = mounted;
+    sources = VARIANT_IDS.map(() => mounted);
+    bridgePartition = null;
+
+    bounds = new Box3().setFromObject(mounted);
+    span = bounds.getSize(new Vector3());
+    midpoint = bounds.getCenter(new Vector3());
+    offset = new Vector3(-midpoint.x, -bounds.min.y, -midpoint.z);
+    fitBounds = bounds.clone().translate(offset);
+
+    shadow.removeFromParent();
+    shadow.material.map?.dispose();
+    shadow.material.dispose();
+    shadow.geometry.dispose();
+    shadow = contactShadow(span.x, span.z);
+    scene.add(shadow);
+
+    controls.minDistance = span.length() * 0.26;
+    controls.maxDistance = span.length() * 4;
+
+    frames = sources.map(buildFrameState);
+    scene.updateMatrixWorld(true);
+
+    update(lastProject);
+    if (revealStage !== "cmf") {
+      setRevealStage(revealStage, { instant: true });
+    }
+    if (bridgeAccentState.enabled) {
+      setBridgeFacetAccent(bridgeAccentState);
+    }
+    if (dustShieldEnabled) {
+      setDustShield(true);
+    }
+    if (forceFlowEnabled) {
+      setForceFlow(true);
+    }
+    setView(lastProject.view, { instant: true });
+  }
+
+  async function exportBakedGlb(variant: VariantId = "A"): Promise<Blob> {
+    const frameIndex = models.kind === "cmf" ? VARIANT_IDS.indexOf(variant) : 0;
+    const sourceFrame = frames[Math.max(0, Math.min(frames.length - 1, frameIndex))];
+    if (!sourceFrame) throw new Error("没有可导出的 3D 鞋体场景。");
+
+    const exportRoot = new Group();
+    exportRoot.name = "SUPER_A_CMF_BAKED";
+    const tempTextures: CanvasTexture[] = [];
+    const tempMaterials: MeshPhysicalMaterial[] = [];
+
+    sourceFrame.root.updateMatrixWorld(true);
+    sourceFrame.root.traverse(node => {
+      if (!(node instanceof Mesh)) return;
+      if (!node.visible || node.userData.cmfHelper) return;
+      // Skip non-mesh helper children (e.g. force-flow overlay meshes)
+      let ancestor = node.parent;
+      while (ancestor) {
+        if (ancestor.userData?.cmfHelper) return;
+        ancestor = ancestor.parent;
+      }
+
+      const clone = new Mesh(node.geometry);
+      clone.name = node.name || "cmf_mesh";
+      node.matrixWorld.decompose(clone.position, clone.quaternion, clone.scale);
+
+      const srcMat = node.material;
+      if (srcMat instanceof MeshPhysicalMaterial) {
+        const bakedMat = srcMat.clone();
+        if (bakedMat.map instanceof DataTexture) {
+          const canvasTex = dataTextureToCanvas(bakedMat.map);
+          if (canvasTex) tempTextures.push(canvasTex);
+          bakedMat.map = canvasTex;
+        }
+        if (bakedMat.bumpMap instanceof DataTexture) {
+          const canvasBump = dataTextureToCanvas(bakedMat.bumpMap);
+          if (canvasBump) tempTextures.push(canvasBump);
+          bakedMat.bumpMap = canvasBump;
+        }
+        if (bakedMat.normalMap instanceof DataTexture) {
+          const canvasNormal = dataTextureToCanvas(bakedMat.normalMap);
+          if (canvasNormal) tempTextures.push(canvasNormal);
+          bakedMat.normalMap = canvasNormal;
+        }
+        if (bakedMat.roughnessMap instanceof DataTexture) {
+          const canvasRough = dataTextureToCanvas(bakedMat.roughnessMap);
+          if (canvasRough) tempTextures.push(canvasRough);
+          bakedMat.roughnessMap = canvasRough;
+        }
+        tempMaterials.push(bakedMat);
+        clone.material = bakedMat;
+      } else {
+        clone.material = Array.isArray(srcMat) ? srcMat[0] : srcMat;
+      }
+      exportRoot.add(clone);
+    });
+
+    try {
+      const exporter = new GLTFExporter();
+      const buffer = await exporter.parseAsync(exportRoot, { binary: true });
+      if (!(buffer instanceof ArrayBuffer)) {
+        throw new Error("GLTFExporter 未返回二进制 GLB 数据。");
+      }
+      return new Blob([buffer], { type: "model/gltf-binary" });
+    } finally {
+      for (const t of tempTextures) t.dispose();
+      for (const m of tempMaterials) m.dispose();
+    }
+  }
+
+  function syncHighlights() {
+    for (const entry of highlights) {
+      entry.mesh.visible = previewHighlighted && (!activeFocusParts || !entry.part || activeFocusParts.has(entry.part));
+    }
+  }
+
   function update(project: CmfProject) {
     lastProject = project;
     frames.forEach(({ parts }, index) => {
-      const palette = models.kind === "forms" ? models.assignments :
-        project.variants[preview ? previewVariant : VARIANT_IDS[index]].assignments;
+      const palette = paletteForFrame(project, index);
+      const patternRecipe = patternRecipeForFrame(project, index);
       for (const part of parts) {
-        if (preview?.detail) {
-          part.material.color.set(part.region === "outsole.rubber" ? "#8b857a" : "#d7d3c8");
-          part.material.roughness = 0.82;
+        if (preview?.detail && revealStage === "solid") {
+          syncPartShaders(part, patternRecipe, false);
+          const clay = solidClaySpec(part.region);
+          part.material.color.set(clay.color);
+          part.material.emissive.set(clay.emissive);
+          part.material.emissiveIntensity = clay.emissiveIntensity;
+          part.material.roughness = clay.roughness;
           continue;
         }
         const assignment = palette[part.region];
-        if (part.layer === "base") applyMaterial(part.material, assignment);
-        else applyProcess(part, assignment);
+        if (!assignment) continue;
+        if (part.layer === "base") {
+          if (revealStage === "cmf") {
+            applyMaterial(part, assignment, patternRecipe);
+          } else {
+            syncBaseTextures(part, assignment);
+            syncPartShaders(part, patternRecipe, false);
+          }
+        } else if (revealStage === "cmf") {
+          applyProcess(part, assignment);
+        } else {
+          part.mesh.visible = false;
+        }
       }
     });
     if (previousView !== project.view) {
-      previousView = project.view;
-      changeView(project.view);
+      const firstFrame = previousView === undefined;
+      setView(project.view, { instant: firstFrame });
+      return;
     }
     render();
   }
@@ -368,8 +1503,8 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       return;
     }
     pointer = null;
-    const bounds = renderer.domElement.getBoundingClientRect();
-    const x = event.clientX - bounds.left, y = bounds.bottom - event.clientY;
+    const rect = renderer.domElement.getBoundingClientRect();
+    const x = event.clientX - rect.left, y = rect.bottom - event.clientY;
     const panels = tiles(size.width, size.height, stacked, count);
     const variant = VARIANT_IDS[stacked ? (y >= panels[0].y ? 0 : 1) : (x < panels[1].x ? 0 : 1)];
     const index = VARIANT_IDS.indexOf(variant);
@@ -410,6 +1545,9 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
   observer.observe(host);
   resize();
   update(initial);
+  if (preview?.detail) {
+    setRevealStage("solid", { instant: true });
+  }
 
   async function comparisonPng(): Promise<Blob> {
     const project = lastProject;
@@ -422,20 +1560,26 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     page.height = sceneTop + sceneHeight + (forms ? 75 : 80 + manifest.regions.length * rowHeight);
     const ctx = page.getContext("2d");
     if (!ctx) throw new Error("无法生成对比图画布。");
-    ctx.fillStyle = "#f8f6f0";
+
+    ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, page.width, page.height);
-    ctx.fillStyle = "#26231f";
-    ctx.font = '700 43px "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = '700 42px "Inter", "Microsoft YaHei", sans-serif';
     ctx.fillText(forms ? "SUPER A · 三款形态对照" : manifest.assembly ? "SUPER A · 整鞋 CMF 对比" : "折纸鞋底 · CMF 对比", margin, 69);
-    ctx.fillStyle = "#635d53";
-    ctx.font = '22px "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = "#7B8494";
+    ctx.font = '21px "Inter", "Microsoft YaHei", sans-serif';
     const { length, width, height } = manifest.dimensionsMm;
     const dimensions = [length, width, height].map(value => Number(value.toFixed(3))).join(" × ");
     const geometry = manifest.assembly
       ? manifest.assembly.upperRevision + "  /  " + manifest.assembly.soleRevision
       : manifest.revision;
-    ctx.fillText(forms ? "共用鞋面   /   280 × 105 mm   /   海蓝配方与同步视角" :
-      geometry + "   /   " + dimensions + " mm   /   同步视角与光照", margin, 107);
+    ctx.fillText(
+      forms
+        ? "共用鞋面   /   280 × 105 mm   /   同步视角与棚拍光"
+        : geometry + "   /   " + dimensions + " mm   /   同步视角与 " + currentLighting,
+      margin,
+      107,
+    );
 
     const screenPosition = camera.position.clone();
     const direction = screenPosition.clone().sub(controls.target).normalize();
@@ -453,37 +1597,37 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       renderer.setSize(size.width, size.height, false);
       render();
     }
-    ctx.fillStyle = "#f8f6f0";
-    for (let i = 1; i < count; i++) ctx.fillRect(margin + sceneWidth * i / count - 2, sceneTop, 4, sceneHeight);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+    for (let i = 1; i < count; i++) ctx.fillRect(margin + sceneWidth * i / count - 1, sceneTop, 2, sceneHeight);
 
     if (forms) {
       forms.forEach(({ label, revision }, index) => {
         const x = margin + sceneWidth * index / count + 17;
-        ctx.fillStyle = "#26231f";
-        ctx.font = '700 26px "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = "#F3F5F8";
+        ctx.font = '700 26px "Inter", "Microsoft YaHei", sans-serif';
         ctx.fillText(label, x, sceneTop - 14);
-        ctx.fillStyle = "#635d53";
-        ctx.font = '20px "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = "#94A3B8";
+        ctx.font = '20px "JetBrains Mono", "Microsoft YaHei", monospace';
         ctx.fillText(revision, x, sceneTop + sceneHeight + 35);
       });
     } else VARIANT_IDS.forEach((id, index) => {
       const x = margin + index * (sceneWidth / 2);
-      ctx.fillStyle = index === 0 ? "#963d2d" : "#4a5d56";
-      ctx.font = '700 26px "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = index === 0 ? "#FFFFFF" : "#B8C0CC";
+      ctx.font = '700 26px "Inter", "Microsoft YaHei", sans-serif';
       ctx.fillText(id + "  " + variantTitle(project, id), x + 17, sceneTop - 14, sceneWidth / 2 - 35);
       manifest.regions.forEach((region, row) => {
         const entry: CmfAssignment = project.variants[id].assignments[region.id];
         const y = sceneTop + sceneHeight + 36 + row * rowHeight;
         ctx.fillStyle = entry.color;
         ctx.fillRect(x + 17, y - 17, 28, 22);
-        ctx.strokeStyle = "#756e61";
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
         ctx.strokeRect(x + 17.5, y - 16.5, 27, 21);
-        ctx.fillStyle = "#33312a";
-        ctx.font = '20px "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = "#CBD5E1";
+        ctx.font = '20px "Inter", "Microsoft YaHei", sans-serif';
         const film = entry.film?.enabled ? "覆膜" : "";
         const print = entry.print?.enabled ? "胶印 " + entry.print.color.toUpperCase() : "";
         const details = [region.label, entry.color.toUpperCase(), MATERIALS[entry.material].label,
-          film, print, entry.sampleId].filter(Boolean).join("  ·  ");
+          FINISHES[entry.finish].label, film, print, entry.sampleId].filter(Boolean).join("  ·  ");
         ctx.fillText(details, x + 58, y, sceneWidth / 2 - 76);
       });
     });
@@ -493,29 +1637,231 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     }, "image/png"));
   }
 
+  async function techPackPng(options?: TechPackExportOptions): Promise<Blob> {
+    const project = lastProject;
+    const { manifest } = project.asset;
+    const atssl = options?.atssl ?? null;
+    const page = document.createElement("canvas");
+    page.width = 1920;
+    const margin = 44;
+    const sceneTop = 148;
+    const sceneWidth = page.width - margin * 2;
+    const sceneHeight = 520;
+    const atsslHeight = atssl ? 132 : 0;
+    const bomCols = 2;
+    const bomRows = Math.ceil(manifest.regions.length / bomCols);
+    const bomTop = sceneTop + sceneHeight + 48 + atsslHeight;
+    page.height = bomTop + 62 + bomRows * 46 + 44;
+
+    const ctx = page.getContext("2d");
+    if (!ctx) throw new Error("无法生成 Tech-Pack 评审单画布。");
+
+    // SpaceX Mission Dark Background
+    ctx.fillStyle = "#030406";
+    ctx.fillRect(0, 0, page.width, page.height);
+
+    // Header Bar
+    ctx.fillStyle = "#080a0f";
+    ctx.fillRect(0, 0, page.width, 118);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+    ctx.fillRect(0, 117, page.width, 1);
+
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = '700 36px "Inter", "Microsoft YaHei", sans-serif';
+    ctx.fillText(
+      options?.proceduralLabel
+        ? `SUPER A · TECH-PACK 评审单 · ${options.proceduralLabel}`
+        : "SUPER A · TECH-PACK CMF 评审单",
+      margin,
+      54,
+    );
+
+    const { length, width, height } = manifest.dimensionsMm;
+    const dims = [length, width, height].map(v => Number(v.toFixed(1))).join(" × ");
+    const flags = [
+      options?.bridgeAccent?.enabled ? `A桥点色 #${(options.bridgeAccent.facetIndex + 1)} (${options.bridgeAccent.color.toUpperCase()})` : null,
+      options?.dustShield ? "防尘膜 TPU ON" : null,
+      options?.forceFlow ? "3D 力流标注 ON" : null,
+    ].filter(Boolean);
+    ctx.fillStyle = "#8C96A8";
+    ctx.font = '18px "JetBrains Mono", "Microsoft YaHei", monospace';
+    ctx.fillText(
+      `${manifest.revision}  /  ${dims} mm  /  LIGHT: ${currentLighting.toUpperCase()}${flags.length ? "  /  " + flags.join(" · ") : ""}`,
+      margin,
+      92,
+    );
+
+    // Render live 3D viewport
+    const screenPosition = camera.position.clone();
+    const direction = screenPosition.clone().sub(controls.target).normalize();
+    const screenFit = cameraDistance(direction, controls.target, tiles(size.width, size.height, stacked, count)[0]);
+    const exportFit = cameraDistance(direction, controls.target, tiles(sceneWidth, sceneHeight, false, count)[0]);
+    camera.position.sub(controls.target).multiplyScalar(exportFit / screenFit).add(controls.target);
+    renderer.setPixelRatio(1);
+    renderer.setSize(sceneWidth, sceneHeight, false);
+    try {
+      render(sceneWidth, sceneHeight, false);
+      ctx.drawImage(renderer.domElement, margin, sceneTop, sceneWidth, sceneHeight);
+    } finally {
+      camera.position.copy(screenPosition);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(size.width, size.height, false);
+      render();
+    }
+
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(margin + 0.5, sceneTop + 0.5, sceneWidth - 1, sceneHeight - 1);
+    if (count > 1) {
+      ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+      for (let i = 1; i < count; i++) {
+        ctx.fillRect(margin + (sceneWidth * i) / count - 1, sceneTop, 2, sceneHeight);
+      }
+    }
+    if (models.kind === "cmf") {
+      VARIANT_IDS.forEach((id, idx) => {
+        const x = margin + idx * (sceneWidth / 2) + 16;
+        ctx.fillStyle = idx === 0 ? "#FFFFFF" : "#A0AAB8";
+        ctx.font = '700 22px "Inter", "Microsoft YaHei", sans-serif';
+        ctx.fillText(`${id}  ${variantTitle(project, id)}`, x, sceneTop - 10);
+      });
+    }
+
+    // Optional ATSSL 5D Mechanics Telemetry Strip
+    if (atssl) {
+      const stripY = sceneTop + sceneHeight + 24;
+      ctx.fillStyle = "#080b10";
+      ctx.fillRect(margin, stripY, sceneWidth, 108);
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.32)";
+      ctx.strokeRect(margin + 0.5, stripY + 0.5, sceneWidth - 1, 107);
+
+      ctx.fillStyle = "#38BDF8";
+      ctx.font = '700 16px "JetBrains Mono", "Microsoft YaHei", monospace';
+      ctx.fillText(
+        `ATSSL 5D MECHANICS TELEMETRY  ·  MATERIAL: ${atssl.materialId.toUpperCase()}  ·  TOPOLOGY: ${atssl.family.toUpperCase()}  ·  DFM: ${atssl.dfm.overall.toUpperCase()}`,
+        margin + 20,
+        stripY + 30,
+      );
+
+      const kpis = [
+        { k: "DS I (100-200N)", v: `${atssl.ds1.toFixed(1)} N/mm` },
+        { k: "DS II (500-750N)", v: `${atssl.ds2.toFixed(1)} N/mm` },
+        { k: "ENERGY RETURN", v: `${atssl.energyReturnPct.toFixed(1)} %` },
+        { k: "AP PROPULSION", v: `${atssl.apPropulsionN.toFixed(0)} N` },
+        { k: "ML STABILITY", v: `${atssl.mlStabilityN.toFixed(0)} N` },
+        { k: "POISSON ν", v: `${atssl.effectiveNu >= 0 ? "+" : ""}${atssl.effectiveNu.toFixed(2)}` },
+        { k: "LOCK-UP TRAVEL", v: `${atssl.lockupTravelMm.toFixed(2)} mm` },
+      ];
+      const colW = (sceneWidth - 40) / kpis.length;
+      kpis.forEach((item, idx) => {
+        const kx = margin + 20 + idx * colW;
+        ctx.fillStyle = "#7B8494";
+        ctx.font = '600 13px "JetBrains Mono", sans-serif';
+        ctx.fillText(item.k, kx, stripY + 58);
+        ctx.fillStyle = "#F8FAFC";
+        ctx.font = '700 22px "JetBrains Mono", sans-serif';
+        ctx.fillText(item.v, kx, stripY + 88);
+      });
+    }
+
+    // CMF BOM Specification Table (Variant A + B Swatches)
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = '700 20px "Inter", "Microsoft YaHei", sans-serif';
+    ctx.fillText(`CMF 分区用料与工艺规格 (${manifest.regions.length} REGIONS)`, margin, bomTop + 22);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.10)";
+    ctx.fillRect(margin, bomTop + 34, sceneWidth, 1);
+
+    const colWidth = (sceneWidth - 28) / bomCols;
+    manifest.regions.forEach((region, idx) => {
+      const col = idx % bomCols;
+      const row = Math.floor(idx / bomCols);
+      const x = margin + col * (colWidth + 28);
+      const y = bomTop + 68 + row * 46;
+      const a = project.variants.A.assignments[region.id];
+      const b = project.variants.B.assignments[region.id];
+
+      ctx.fillStyle = "#0a0d13";
+      ctx.fillRect(x, y - 24, colWidth, 38);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+      ctx.strokeRect(x + 0.5, y - 23.5, colWidth - 1, 37);
+
+      // Variant A swatch
+      ctx.fillStyle = a.color;
+      ctx.fillRect(x + 10, y - 16, 22, 22);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+      ctx.strokeRect(x + 10.5, y - 15.5, 21, 21);
+
+      // Variant B swatch
+      ctx.fillStyle = b.color;
+      ctx.fillRect(x + 38, y - 16, 22, 22);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+      ctx.strokeRect(x + 38.5, y - 15.5, 21, 21);
+
+      ctx.fillStyle = "#F1F5F9";
+      ctx.font = '600 16px "Inter", "Microsoft YaHei", sans-serif';
+      ctx.fillText(region.label, x + 72, y, 160);
+
+      ctx.fillStyle = "#94A3B8";
+      ctx.font = '15px "JetBrains Mono", "Microsoft YaHei", monospace';
+      const spec = [
+        `A:${a.color.toUpperCase()}`,
+        `B:${b.color.toUpperCase()}`,
+        MATERIALS[a.material].label,
+        FINISHES[a.finish].label,
+        a.film?.enabled ? "覆膜" : "",
+        a.print?.enabled ? "胶印" : "",
+        a.materialCode,
+      ].filter(Boolean).join(" · ");
+      ctx.fillText(spec, x + 236, y, colWidth - 248);
+    });
+
+    return new Promise((resolve, reject) =>
+      page.toBlob(blob => {
+        if (blob) resolve(blob);
+        else reject(new Error("无法生成 Tech-Pack 评审单。"));
+      }, "image/png"),
+    );
+  }
+
   return {
     update,
     setPreview: (variant: VariantId, highlighted: boolean) => {
       if (!preview) return;
       previewVariant = variant;
-      for (const overlay of highlights) overlay.visible = highlighted;
+      previewHighlighted = highlighted;
+      syncHighlights();
       update(lastProject);
     },
-    resetView: () => { changeView(lastProject.view); render(); },
+    setFocusParts: (parts: readonly string[] | null) => {
+      activeFocusParts = parts && parts.length > 0 ? new Set(parts) : null;
+      syncHighlights();
+      render();
+    },
+    setRevealStage,
+    setLighting,
+    setView,
+    resetView: () => { setView(lastProject.view); },
+    loadProcedural,
+    setBridgeFacetAccent,
+    getBridgeFacetCount,
+    setDustShield,
+    setForceFlow,
+    exportBakedGlb,
     comparisonPng,
+    techPackPng,
     dispose: () => {
+      disposed = true;
+      cameraTimeline?.kill();
+      lightingTimeline?.kill();
+      revealTimeline?.kill();
       observer.disconnect();
       controls.removeEventListener("change", redraw);
       controls.dispose();
       renderer.domElement.removeEventListener("pointerdown", start);
       renderer.domElement.removeEventListener("pointerup", pick);
       renderer.domElement.remove();
-      for (const { parts } of frames) {
-        for (const { material, layer } of parts) {
-          material.bumpMap?.dispose();
-          if (layer === "base") material.map?.dispose();
-          material.dispose();
-        }
+      for (const frame of frames) {
+        disposeFrameState(frame);
       }
       shadow.material.map?.dispose();
       shadow.material.dispose();
@@ -523,7 +1869,12 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       environment.dispose();
       for (const overlay of focus?.overlays ?? []) overlay.geometry.dispose();
       highlightMaterial?.dispose();
-      if (!preview) new Set(sources).forEach(disposeAssetScene);
+      if (ownedProceduralSource) {
+        disposeAssetScene(ownedProceduralSource);
+        ownedProceduralSource = null;
+      } else if (!preview) {
+        new Set(sources).forEach(disposeAssetScene);
+      }
       renderer.dispose();
       renderer.forceContextLoss();
     },
@@ -531,4 +1882,3 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
 }
 
 export type CmfViewer = ReturnType<typeof createCmfViewer>;
-

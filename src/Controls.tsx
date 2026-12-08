@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Crosshair, Orbit, Plus, RotateCcw } from "lucide-react";
 import {
   CELL_RANGES, REGIONS, REGION_NAME, SOLE_RANGES, clamp, maxFold,
@@ -6,11 +6,76 @@ import {
 } from "./design.ts";
 import { creaseDiagram } from "./files.ts";
 import type { Layout } from "./layout.ts";
+import {
+  animateNumber,
+  DURATION_FAST,
+  EASE_OUT,
+  Flip,
+  prefersReducedMotion,
+  useGSAP,
+} from "./motion/gsapSetup.ts";
 import type { CellPose, MotionReport } from "./simulation.ts";
 import { BOUNDARY, MOUNTAINS, VALLEYS } from "./waterbomb.ts";
 
 const decimal = (value: number) => String(Number(value.toFixed(2)));
 export const millimetres = (value: number) => value.toFixed(2) + " mm";
+
+export function AnimatedNumber({
+  value,
+  decimals = 2,
+  prefix = "",
+  suffix = "",
+  duration = DURATION_FAST,
+}: {
+  value: number;
+  decimals?: number;
+  prefix?: string;
+  suffix?: string;
+  duration?: number;
+}) {
+  const [text, setText] = useState(() => value.toFixed(decimals));
+  const currentRef = useRef(value);
+
+  useEffect(() => {
+    const from = currentRef.current;
+    if (!Number.isFinite(value)) {
+      setText("—");
+      return;
+    }
+    const tween = animateNumber({
+      from,
+      to: value,
+      decimals,
+      duration,
+      ease: EASE_OUT,
+      onUpdate: (live, formatted) => {
+        currentRef.current = live;
+        setText(formatted);
+      },
+      onComplete: () => {
+        currentRef.current = value;
+      },
+    });
+    return () => {
+      tween.kill();
+    };
+  }, [value, decimals, duration]);
+
+  return <>{prefix}{text}{suffix}</>;
+}
+
+const SINGLE_NUMBER_RE = /^([+-]?)(\d+(?:\.\d+)?)(%?)$/;
+
+export function AnimatedReadout({ value }: { value: string }) {
+  const match = SINGLE_NUMBER_RE.exec(value.trim());
+  if (!match) return <>{value}</>;
+  const [, prefix, digits, suffix] = match;
+  const numeric = Number(digits);
+  if (!Number.isFinite(numeric)) return <>{value}</>;
+  const dot = digits.indexOf(".");
+  const decimals = dot >= 0 ? digits.length - dot - 1 : 0;
+  return <AnimatedNumber value={numeric} decimals={decimals} prefix={prefix} suffix={suffix} />;
+}
 
 interface FieldProps {
   label: string;
@@ -90,14 +155,121 @@ export function AngleField(props: FieldProps) {
   );
 }
 
-export function ZoneTabs({ region, onRegion }: { region: Region; onRegion: (value: Region) => void }) {
+export function MissionTabs<T extends string>({
+  tabs,
+  active,
+  onChange,
+  ariaLabel,
+}: {
+  tabs: readonly { id: T; label: string; meta?: string }[];
+  active: T;
+  onChange: (next: T) => void;
+  ariaLabel: string;
+}) {
+  const groupRef = useRef<HTMLDivElement>(null);
+  const flipState = useRef<Flip.FlipState | null>(null);
+  const flipId = useId();
+
+  useGSAP(
+    () => {
+      const state = flipState.current;
+      flipState.current = null;
+      if (!state || prefersReducedMotion()) return;
+      const pill = groupRef.current?.querySelector<HTMLElement>(".mission-tab-pill");
+      if (!pill) return;
+      Flip.from(state, {
+        targets: pill,
+        duration: DURATION_FAST,
+        ease: EASE_OUT,
+        simple: true,
+        prune: true,
+      });
+    },
+    { scope: groupRef, dependencies: [active] },
+  );
+
+  function selectTab(next: T) {
+    if (next === active) return;
+    if (!prefersReducedMotion()) {
+      const pill = groupRef.current?.querySelector<HTMLElement>(".mission-tab-pill");
+      flipState.current = pill ? Flip.getState(pill) : null;
+    } else {
+      flipState.current = null;
+    }
+    onChange(next);
+  }
+
   return (
-    <div className="seg segmented-fill" role="group" aria-label="鞋底分区">
-      {REGIONS.map(zone => (
-        <button type="button" key={zone} aria-pressed={zone === region} onClick={() => onRegion(zone)}>
-          {REGION_NAME[zone]}
-        </button>
-      ))}
+    <div ref={groupRef} className="mission-tabs" role="tablist" aria-label={ariaLabel}>
+      {tabs.map(tab => {
+        const isActive = tab.id === active;
+        return (
+          <button
+            type="button"
+            role="tab"
+            key={tab.id}
+            aria-selected={isActive}
+            aria-pressed={isActive}
+            className="mission-tab-btn"
+            onClick={() => selectTab(tab.id)}
+          >
+            {isActive && <span className="mission-tab-pill" data-flip-id={"mtab-" + flipId} aria-hidden="true" />}
+            <span className="mission-tab-label">
+              <span>{tab.label}</span>
+              {tab.meta && <small className="technical">{tab.meta}</small>}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function ZoneTabs({ region, onRegion }: { region: Region; onRegion: (value: Region) => void }) {
+  const groupRef = useRef<HTMLDivElement>(null);
+  const flipState = useRef<Flip.FlipState | null>(null);
+  const flipId = useId();
+
+  useGSAP(
+    () => {
+      const state = flipState.current;
+      flipState.current = null;
+      if (!state || prefersReducedMotion()) return;
+      const pill = groupRef.current?.querySelector<HTMLElement>(".seg-flip-pill");
+      if (!pill) return;
+      Flip.from(state, {
+        targets: pill,
+        duration: DURATION_FAST,
+        ease: EASE_OUT,
+        simple: true,
+        prune: true,
+      });
+    },
+    { scope: groupRef, dependencies: [region] },
+  );
+
+  function selectZone(next: Region) {
+    if (next === region) return;
+    if (!prefersReducedMotion()) {
+      const pill = groupRef.current?.querySelector<HTMLElement>(".seg-flip-pill");
+      flipState.current = pill ? Flip.getState(pill) : null;
+    } else {
+      flipState.current = null;
+    }
+    onRegion(next);
+  }
+
+  return (
+    <div ref={groupRef} className="seg segmented-fill seg-flip" role="group" aria-label="鞋底分区">
+      {REGIONS.map(zone => {
+        const active = zone === region;
+        return (
+          <button type="button" key={zone} aria-pressed={active} onClick={() => selectZone(zone)}>
+            {active && <span className="seg-flip-pill" data-flip-id={"zone-" + flipId} aria-hidden="true" />}
+            <span className="seg-flip-label">{REGION_NAME[zone]}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -121,13 +293,13 @@ export function ZoneMap({ outline, sole, region, breaks = [.25,.60] }: {
     <svg className="zone-map" viewBox={[-10, -width / 2 - 5, length + 20, width + 10].join(" ")}
       role="img" aria-label={"鞋底三区，当前为" + REGION_NAME[region]}>
       <defs><clipPath id={shapeId}><path d={path}/></clipPath></defs>
-      <path d={path} fill="var(--paper)"/>
+      <path d={path} fill="#040507"/>
       <g clipPath={"url(#" + shapeId + ")"}>
-        <rect x={start} y={-width / 2} width={end - start} height={width} fill="var(--accent-tint)"/>
+        <rect x={start} y={-width / 2} width={end - start} height={width} fill="rgba(255, 255, 255, 0.14)"/>
         {[x1,x2].map(x => <line key={x} x1={x} x2={x} y1={-width / 2} y2={width / 2}
-          stroke="var(--muted)" strokeDasharray="3 3" vectorEffect="non-scaling-stroke"/>)}
+          stroke="rgba(255, 255, 255, 0.28)" strokeDasharray="3 3" vectorEffect="non-scaling-stroke"/>)}
       </g>
-      <path d={path} fill="none" stroke="var(--ink)" strokeWidth="1.2" vectorEffect="non-scaling-stroke"/>
+      <path d={path} fill="none" stroke="#CBD5E1" strokeOpacity="0.78" strokeWidth="1.2" vectorEffect="non-scaling-stroke"/>
       {labels.map(({ id, x, y }) => <text key={id} x={x} y={y} textAnchor="middle" dominantBaseline="middle"
         className={id === region ? "zone-map-active" : ""}>{REGION_NAME[id]}</text>)}
     </svg>
@@ -163,8 +335,8 @@ export function LayoutControls({ design, layout, region, settings, onRegion, onS
   const { sole } = design;
   return (
     <>
-      <h2>排布参数</h2>
-      <details className="outline-controls">
+      <h2 data-gsap="reveal">排布参数</h2>
+      <details className="outline-controls" data-gsap="reveal">
         <summary>
           <strong>鞋底轮廓</strong>
           <span>{sole.length} × {sole.width} mm</span>
@@ -176,7 +348,7 @@ export function LayoutControls({ design, layout, region, settings, onRegion, onS
           <NumericField label="边缘留量" unit="mm" value={sole.margin} range={SOLE_RANGES.margin} onChange={margin => onSole({ margin })} step={.5}/>
         </div>
       </details>
-      <section className="inspector-section zone-section">
+      <section className="inspector-section zone-section" data-gsap="reveal">
         <h3>分区</h3>
         <ZoneTabs region={region} onRegion={onRegion}/>
         <ZoneMap outline={layout.outline} sole={sole} region={region}/>
@@ -186,7 +358,7 @@ export function LayoutControls({ design, layout, region, settings, onRegion, onS
             : <span className="attention">{REGION_NAME[region]}放不下完整单元。可缩小单元或边缘留量。</span>}
         </p>
       </section>
-      <div key={region}>
+      <div key={region} data-gsap="reveal">
         <section className="inspector-section"><BlankFields settings={settings} onSettings={onSettings}/></section>
         <section className="inspector-section angles">
           <MountainAngle settings={settings} onSettings={onSettings}/>
@@ -223,7 +395,7 @@ function Pattern({ settings }: { settings: CellSettings }) {
     <>
       <svg className="pattern-diagram" viewBox={[-9, -5, width + 18, height + 15].join(" ")}
         role="img" aria-label="Water Bomb 展开折痕图，两条山折和四条谷折">
-        <rect x="0" y="0" width={width} height={height} fill="var(--surface)"/>
+        <rect x="0" y="0" width={width} height={height} fill="var(--bg-elevated)"/>
         {lines(BOUNDARY, "pattern-outline")}
         {lines(MOUNTAINS, "pattern-mountain")}
         {lines(VALLEYS, "pattern-valley")}
@@ -248,18 +420,18 @@ export function UnitControls({ region, settings, onRegion, onSettings, angle, on
 }) {
   return (
     <>
-      <h2>单元折叠</h2>
-      <ZoneTabs region={region} onRegion={onRegion}/>
-      <section className="inspector-section pattern-section">
+      <h2 data-gsap="reveal">单元折叠</h2>
+      <div data-gsap="reveal"><ZoneTabs region={region} onRegion={onRegion}/></div>
+      <section className="inspector-section pattern-section" data-gsap="reveal">
         <div className="section-title"><h3>二维折痕</h3><span className="technical">{cellLabel}</span></div>
         <Pattern settings={settings}/>
       </section>
-      <section className="inspector-section" key={region}>
+      <section className="inspector-section" key={region} data-gsap="reveal">
         <BlankFields settings={settings} onSettings={onSettings}/>
         <div className="angles unit-angle"><MountainAngle settings={settings} onSettings={onSettings}/></div>
       </section>
-      <section className="inspector-section preview-fold">
-        <div className="section-title"><h3>折叠预览</h3><output>{decimal(angle)}°</output></div>
+      <section className="inspector-section preview-fold" data-gsap="reveal">
+        <div className="section-title"><h3>折叠预览</h3><output><AnimatedNumber value={angle} decimals={1} suffix="°"/></output></div>
         <Slider label="折叠预览" value={angle} range={[0, settings.fold]} step={.1} onChange={onPreview} disabled={!settings.fold}/>
         <div className="slider-endpoints">
           <button className="button subtle" onClick={() => onPreview(0)}><ArrowUp size={15}/>展开</button>
@@ -272,8 +444,11 @@ export function UnitControls({ region, settings, onRegion, onSettings, angle, on
 
 export function Travel({ value, max, onPress }: { value: number; max: number; onPress: (value: number) => void }) {
   return (
-    <div className="travel">
-      <div className="section-title"><h3>压板位移</h3><output data-testid="compression">{millimetres(value)}</output></div>
+    <div className="travel" data-gsap="reveal">
+      <div className="section-title">
+        <h3>压板位移</h3>
+        <output data-testid="compression"><AnimatedNumber value={value} decimals={2} suffix=" mm"/></output>
+      </div>
       <Slider label="压板位移" valueText={millimetres(value)} value={max > 0 ? value / max * 1000 : 0} range={[0, 1000]} step={1} disabled={max <= 0}
         onChange={fraction => onPress(fraction / 1000 * max)}/>
       <div className="travel-range"><span>0.00 mm</span><span>{millimetres(max)}</span></div>
@@ -313,22 +488,23 @@ export function PressControls({ value, report, poses, onPress, onLocate, atLimit
 }) {
   return (
     <>
-      <h2>压缩模拟</h2>
+      <h2 data-gsap="reveal">压缩模拟</h2>
       <Travel value={value} max={report?.maxStroke ?? 0} onPress={onPress}/>
-      <section className="inspector-section">
+      <section className="inspector-section" data-gsap="reveal">
         <div className="section-title"><h3>各区当前高度</h3><span className="fine">已触及 / 单元数</span></div>
         <div className="zone-stats">
           {REGIONS.map(zone => {
             const inZone = poses.filter(p => p.cell.region === zone);
             const height = Math.max(0, ...inZone.map(p => p.height));
             return <div key={zone} className="zone-stat">
-              <span>{REGION_NAME[zone]}</span><strong>{inZone.length ? millimetres(height) : "—"}</strong>
+              <span>{REGION_NAME[zone]}</span>
+              <strong>{inZone.length ? <AnimatedNumber value={height} decimals={2} suffix=" mm"/> : "—"}</strong>
               <span className="muted">{inZone.filter(p => p.engaged).length} / {inZone.length}</span>
             </div>;
           })}
         </div>
       </section>
-      <section className="inspector-section">
+      <section className="inspector-section" data-gsap="reveal">
         <h3>行程判定</h3>
         <LimitMessage report={report} poses={poses} onLocate={onLocate} atLimit={atLimit}/>
       </section>
@@ -345,11 +521,11 @@ export function CompareControls({ baseline, current, currentCount, value, onPres
   const max = previous && current ? Math.min(previous.maxStroke, current.maxStroke) : 0;
   return (
     <>
-      <h2>方案对比</h2>
+      <h2 data-gsap="reveal">方案对比</h2>
       {baseline ? (
         <>
           <Travel value={value} max={max} onPress={onPress}/>
-          <section className="inspector-section">
+          <section className="inspector-section" data-gsap="reveal">
             <table className="compare-table">
               <thead><tr><th scope="col">指标</th><th scope="col">基准</th><th scope="col">当前</th></tr></thead>
               <tbody>
@@ -363,10 +539,10 @@ export function CompareControls({ baseline, current, currentCount, value, onPres
               </tbody>
             </table>
           </section>
-          <button className="button full-width" onClick={onBaseline}><RotateCcw size={16}/>用当前方案更新基准</button>
+          <button className="button full-width" data-gsap="reveal" onClick={onBaseline}><RotateCcw size={16}/>用当前方案更新基准</button>
         </>
       ) : (
-        <div className="compare-empty">
+        <div className="compare-empty" data-gsap="reveal">
           <Orbit size={25}/>
           <p>保存当前方案作为基准。调整排布后，可在相同压板位移下比较两组结果。</p>
           <button className="button primary" onClick={onBaseline}><Plus size={16}/>保存为基准</button>

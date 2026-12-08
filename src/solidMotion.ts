@@ -128,11 +128,11 @@ export function analyzeSolid(model: SolidModel, load: SolidLoad, horizon = MAX_T
   const posesAt = (d: number) => blocks.map(block => poseBlock(model,block,load,d,sample));
   const check = (d:number):SolidContact|null=>{
     const poses=posesAt(d);
-    for (const [index,pose] of poses.entries()) {
+    for (const pose of poses) {
       if (pose.stop) return {kind:"height",ids:[pose.part.id],point:pose.stop};
       const window=poseWindowContact(pose);
       if (window) return window;
-      if (!sample && blocks[index].mount.yaw!==0) {
+      if (!sample) {
         const support=supportContact(model,pose.part);
         if (support) return support;
       }

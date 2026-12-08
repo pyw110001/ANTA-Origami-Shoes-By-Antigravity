@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   REGION_NAME, cellHeight, clamp, maxFold,
   type Cell, type CellSettings, type Design, type Region, type SoleSettings,
@@ -6,6 +6,7 @@ import {
 import { CompareControls, LayoutControls, LimitMessage, PressControls, UnitControls, millimetres } from "./Controls.tsx";
 import { creaseSvg, download, soleObj, writeScheme, type Scheme } from "./files.ts";
 import { buildLayout } from "./layout.ts";
+import { useStageEnter } from "./motion/gsapSetup.ts";
 import { initialHeight, poseCells, type CellPose } from "./simulation.ts";
 import { useMotion } from "./useMotion.ts";
 import { Viewport } from "./Viewport.tsx";
@@ -20,6 +21,7 @@ export function LegacyWorkbench({ initial, bindings, onUpgrade, onSolid }: {
   onUpgrade: (sole: SoleSettings) => void;
   onSolid: (sole: SoleSettings) => void;
 }) {
+  const inspectorRef = useRef<HTMLElement>(null);
   const { setNotice } = bindings;
   const [design, setDesign] = useState<Design>(initial.design);
   const [baseline, setBaseline] = useState<Design | null>(initial.baseline);
@@ -29,6 +31,8 @@ export function LegacyWorkbench({ initial, bindings, onUpgrade, onSolid }: {
   const [view, setView] = useState<CameraView>(initial.displacement > 0 ? "side" : "oblique");
   const [requestedTravel, setRequestedTravel] = useState(initial.displacement);
   const [previewFold, setPreviewFold] = useState<number | null>(null);
+
+  useStageEnter(inspectorRef, [mode]);
 
   const layout = useMemo(() => buildLayout(design), [design]);
   const baselineLayout = useMemo(() => baseline ? buildLayout(baseline) : null, [baseline]);
@@ -153,23 +157,29 @@ export function LegacyWorkbench({ initial, bindings, onUpgrade, onSolid }: {
             : "概念右脚 · " + design.sole.length + " × " + design.sole.width + " mm"}
           view={view} onView={setView} onPick={pickModule} onInspect={() => changeMode("unit")} stats={stats}
           pressLabel={hasPress && layout.cells.length ? "压板下移 " + millimetres(travel) : undefined}/>
-        <aside className="inspector" aria-label="参数与结果">
-          <div className="legacy-banner"><span>已打开第 1 版方案</span>
-            <button className="button" onClick={()=>onUpgrade(design.sole)}>使用共边模板</button>
-            <button className="button" onClick={()=>onSolid(design.sole)}>转为块状 v3</button></div>
-          {mode === "layout" && <>
-            <LayoutControls design={design} layout={layout} {...zoneProps} onSole={changeSole}/>
-            {report?.limit.kind === "initial" && <LimitMessage report={report} poses={poses} onLocate={() => {
-              locateContact(); setMode("press");
-            }}/>}
-          </>}
-          {mode === "unit" && <UnitControls {...zoneProps}
-            angle={unitAngle} onPreview={setPreviewFold} cellLabel={selected?.id ?? "参数样件"}/>}
-          {mode === "press" && <PressControls value={travel} report={report} poses={poses}
-            onPress={setRequestedTravel} onLocate={locateContact} atLimit={atLimit}/>}
-          {mode === "compare" && <CompareControls value={travel} current={report} currentCount={layout.cells.length}
-            baseline={baselineLayout ? { report: baselineReport, count: baselineLayout.cells.length } : null}
-            onPress={setRequestedTravel} onBaseline={saveBaseline}/>}
+        <aside ref={inspectorRef} className="inspector legacy-inspector" aria-label="参数与结果">
+          <div className="inspector-body">
+            <div className="legacy-banner" data-gsap="reveal">
+              <span>已打开第 1 版方案</span>
+              <div className="legacy-banner-actions">
+                <button type="button" className="button" onClick={()=>onUpgrade(design.sole)}>使用共边模板</button>
+                <button type="button" className="button primary" onClick={()=>onSolid(design.sole)}>转为块状实体</button>
+              </div>
+            </div>
+            {mode === "layout" && <>
+              <LayoutControls design={design} layout={layout} {...zoneProps} onSole={changeSole}/>
+              {report?.limit.kind === "initial" && <LimitMessage report={report} poses={poses} onLocate={() => {
+                locateContact(); setMode("press");
+              }}/>}
+            </>}
+            {mode === "unit" && <UnitControls {...zoneProps}
+              angle={unitAngle} onPreview={setPreviewFold} cellLabel={selected?.id ?? "参数样件"}/>}
+            {mode === "press" && <PressControls value={travel} report={report} poses={poses}
+              onPress={setRequestedTravel} onLocate={locateContact} atLimit={atLimit}/>}
+            {mode === "compare" && <CompareControls value={travel} current={report} currentCount={layout.cells.length}
+              baseline={baselineLayout ? { report: baselineReport, count: baselineLayout.cells.length } : null}
+              onPress={setRequestedTravel} onBaseline={saveBaseline}/>}
+          </div>
         </aside>
     </WorkbenchShell>
   );

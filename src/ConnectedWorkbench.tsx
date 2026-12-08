@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
+import { ArrowRight } from "lucide-react";
 import { REGION_NAME, clamp } from "./design.ts";
 import { branchHeight, COMPARISON_TRAVEL, PRESETS, connectedMaxAngle, makePreset, type ConnectedDesign, type PresetId } from "./connectedDesign.ts";
 import { buildSheet, edgeOutlineStatus, firstOutlineCrossing, sheetAngles, sheetPose } from "./connected.ts";
@@ -7,6 +8,7 @@ import type { CreaseDraft } from "./project.ts";
 import { SheetCompareControls, SheetLayoutControls, SheetPressControls, SheetUnitControls, percent } from "./ConnectedControls.tsx";
 import { millimetres } from "./Controls.tsx";
 import { download } from "./files.ts";
+import { useStageEnter } from "./motion/gsapSetup.ts";
 import { Viewport } from "./Viewport.tsx";
 import type { SceneFrame } from "./viewer.ts";
 import { WorkbenchShell, type Mode, type WorkbenchBindings } from "./WorkbenchShell.tsx";
@@ -14,6 +16,7 @@ import { WorkbenchShell, type Mode, type WorkbenchBindings } from "./WorkbenchSh
 export function ConnectedWorkbench({ draft, bindings, onDraft }: {
   draft:CreaseDraft; bindings:WorkbenchBindings; onDraft:(patch:Partial<CreaseDraft>)=>void;
 }) {
+  const inspectorRef = useRef<HTMLElement>(null);
   const {design,baseline,mode,view,displacement:requested,region,selected,fraction}=draft;
   const sheet=useMemo(()=>buildSheet(design),[design]);
   const {setNotice}=bindings;
@@ -26,6 +29,8 @@ export function ConnectedWorkbench({ draft, bindings, onDraft }: {
   const crossing=useMemo(()=>firstOutlineCrossing(sheet),[sheet]);
   const boundary=useMemo(()=>sheet.edges.filter(e=>e.assignment==="B").map(e=>e.vertices),[sheet]);
   const outside=useMemo(()=>plates ? edgeOutlineStatus(sheet,pose.points):[],[sheet,plates,pose.points]);
+
+  useStageEnter(inspectorRef, [mode]);
 
   const index=(() => {
     const picked=sheet.cells.findIndex(cell=>cell.id===selected);
@@ -62,7 +67,7 @@ export function ConnectedWorkbench({ draft, bindings, onDraft }: {
     sheet:{
       points:pose.points,faces:renderData.faces,faceCells:renderData.faceCells,selectedFaces:cell?.faces??[],
       focus:inspect?focusFaces.flatMap(i=>sheet.faces[i].vertices.map(id=>pose.points[id])):[],
-      boundary, mountain:inspect?renderData.mountain:[],valley:inspect?renderData.valley:[],
+      boundary, mountain:renderData.mountain, valley:renderData.valley,
       shared:inspect?sharedEdges:[],outside,plate:sheet.plate,version:sheet,
     },
   };
@@ -136,21 +141,37 @@ export function ConnectedWorkbench({ draft, bindings, onDraft }: {
           :"概念右脚 · "+design.sole.length+" × "+design.sole.width+" mm"}
         view={view} onView={view=>onDraft({view})} onPick={pick} onInspect={()=>changeMode("unit")} stats={stats}
         pressLabel={plates?"压板下移 "+millimetres(travel):undefined}/>
-      <aside className="inspector connected-inspector" aria-label="参数与结果">
-        {mode==="layout" && <SheetLayoutControls design={design} sheet={sheet} region={region}
-          onRegion={region=>onDraft({region,selected:null})} onPreset={applyPreset}
-          onSole={patch=>{if(Object.entries(patch).some(([key,v])=>design.sole[key as keyof typeof design.sole]!==v)) update({...design,sole:{...design.sole,...patch}});}}
-          onDesign={patch=>update({...design,...patch})}/>}
-        {mode==="unit" && <SheetUnitControls sheet={sheet} index={index} angles={angles} fraction={fraction}
-          onFraction={fraction=>onDraft({fraction})} onSelect={pick}/>}
-        {mode==="press" && <SheetPressControls value={travel} max={sheet.initialHeight} height={pose.height}
-          expansion={pose.expansion} crossing={crossing} outside={outside.length>0} onPress={displacement=>onDraft({displacement})}
-          onLocate={()=>onDraft({displacement:crossing??0,view:"top"})}/>}
-        {mode==="compare" && <SheetCompareControls value={travel} max={maxTravel} rows={comparison}
-          height={pose.height} snapshot={previous?{height:previous.height,expansion:previous.expansion,currentExpansion:pose.expansion}:null}
-          onPress={displacement=>onDraft({displacement})} onPreset={applyPreset} onBaseline={()=>{
-            onDraft({baseline:design});setNotice({text:"已将当前方案存为基准。"});
-          }}/>}
+      <aside ref={inspectorRef} className="inspector connected-inspector" aria-label="参数与结果">
+        <div className="inspector-body">
+          {mode==="layout" && <SheetLayoutControls design={design} sheet={sheet} region={region}
+            onRegion={region=>onDraft({region,selected:null})} onPreset={applyPreset}
+            onSole={patch=>{if(Object.entries(patch).some(([key,v])=>design.sole[key as keyof typeof design.sole]!==v)) update({...design,sole:{...design.sole,...patch}});}}
+            onDesign={patch=>update({...design,...patch})}/>}
+          {mode==="unit" && <SheetUnitControls sheet={sheet} index={index} angles={angles} fraction={fraction}
+            onFraction={fraction=>onDraft({fraction})} onSelect={pick}/>}
+          {mode==="press" && <SheetPressControls value={travel} max={sheet.initialHeight} height={pose.height}
+            expansion={pose.expansion} crossing={crossing} outside={outside.length>0} onPress={displacement=>onDraft({displacement})}
+            onLocate={()=>onDraft({displacement:crossing??0,view:"top"})}/>}
+          {mode==="compare" && <SheetCompareControls value={travel} max={maxTravel} rows={comparison}
+            height={pose.height} snapshot={previous?{height:previous.height,expansion:previous.expansion,currentExpansion:pose.expansion}:null}
+            onPress={displacement=>onDraft({displacement})} onPreset={applyPreset} onBaseline={()=>{
+              onDraft({baseline:design});setNotice({text:"已将当前方案存为基准。"});
+            }}/>}
+        </div>
+        <section className="pipeline-handoff-bar" aria-label="阶段流转">
+          <span className="pipeline-step-tag">STEP 02 → 03</span>
+          <button
+            type="button"
+            className="button primary pipeline-cta-btn"
+            onClick={() => {
+              bindings.stages.sync();
+              bindings.stages.select("solid");
+            }}
+          >
+            <span>同步至实体调校</span>
+            <ArrowRight size={13} />
+          </button>
+        </section>
       </aside>
     </WorkbenchShell>
   );

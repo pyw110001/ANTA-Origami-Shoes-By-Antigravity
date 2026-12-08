@@ -10,6 +10,108 @@ export const SOLID_PRESETS = [
 
 export type SolidPreset = (typeof SOLID_PRESETS)[number]["id"];
 
+export type BlockMorphology = "waterbomb" | "slash" | "auxetic" | "dense" | "solid";
+
+export interface ZoneMorphologyMap {
+  forefoot: BlockMorphology;
+  midfoot: BlockMorphology;
+  heelLateral: BlockMorphology;
+  heelMedial: BlockMorphology;
+}
+
+export type SoleArchitectureId =
+  | "h1-waterbomb"
+  | "atssl-4zone"
+  | "slash-45"
+  | "hp4-stable"
+  | "h2-foam-first";
+
+export const DEFAULT_ZONE_MORPHOLOGY: ZoneMorphologyMap = {
+  forefoot: "waterbomb",
+  midfoot: "waterbomb",
+  heelLateral: "waterbomb",
+  heelMedial: "waterbomb",
+};
+
+export const BLOCK_MORPHOLOGY_META: Record<
+  BlockMorphology,
+  { label: string; shortLabel: string; tag: string; desc: string; color: string }
+> = {
+  waterbomb: {
+    label: "水雷折中底",
+    shortLabel: "水雷折",
+    tag: "⑦ ATSSL",
+    desc: "经典双肋折纸梯形开窗，均衡缓震与能量回弹",
+    color: "#A8B6C8",
+  },
+  slash: {
+    label: "45° 斜折推进",
+    shortLabel: "斜折推进",
+    tag: "② SLASH",
+    desc: "前倾平行四边形斜肋与斜向通孔，引导前后向推进力流",
+    color: "#D4A373",
+  },
+  auxetic: {
+    label: "负泊松比内凹块",
+    shortLabel: "负泊松比",
+    tag: "⑫ AUXETIC",
+    desc: "内凹蝶形厚壁发泡单元，受压向心收缩防外扩吸能",
+    color: "#5EC4E8",
+  },
+  dense: {
+    label: "密排双窗高稳块",
+    shortLabel: "密排双窗",
+    tag: "HP4 稳态",
+    desc: "中置加强竖肋分隔双窗，高抗压刚度抑制侧倾",
+    color: "#8195C9",
+  },
+  solid: {
+    label: "实心超临界泡棉",
+    shortLabel: "实心泡棉",
+    tag: "① SOLID",
+    desc: "无穿孔连续模压高回弹泡棉，提供内侧最高支撑防内翻",
+    color: "#D6DCE5",
+  },
+};
+
+export const SOLE_ARCHITECTURES: readonly {
+  id: SoleArchitectureId;
+  label: string;
+  summary: string;
+  zones: ZoneMorphologyMap;
+}[] = [
+  {
+    id: "atssl-4zone",
+    label: "ATSSL 黄金 4 分区",
+    summary: "外跟负泊松比⑫ · 内跟实心① · 中足水雷⑦ · 前掌斜折②",
+    zones: { forefoot: "slash", midfoot: "waterbomb", heelLateral: "auxetic", heelMedial: "solid" },
+  },
+  {
+    id: "h1-waterbomb",
+    label: "H1 全水雷基准",
+    summary: "全底经典水雷折中底基准构型",
+    zones: { forefoot: "waterbomb", midfoot: "waterbomb", heelLateral: "waterbomb", heelMedial: "waterbomb" },
+  },
+  {
+    id: "slash-45",
+    label: "SLASH 斜折推进",
+    summary: "前倾斜折壁引导前后向推进力流",
+    zones: { forefoot: "slash", midfoot: "slash", heelLateral: "slash", heelMedial: "dense" },
+  },
+  {
+    id: "hp4-stable",
+    label: "HP4 高稳通勤",
+    summary: "后跟中足密排双肋抗侧倾 · 前掌灵动水雷",
+    zones: { forefoot: "waterbomb", midfoot: "dense", heelLateral: "dense", heelMedial: "solid" },
+  },
+  {
+    id: "h2-foam-first",
+    label: "H2/∞ 泡棉优先",
+    summary: "仅关键着地/蹬伸区开窗 · 其余保留高回弹实心泡棉",
+    zones: { forefoot: "waterbomb", midfoot: "solid", heelLateral: "auxetic", heelMedial: "solid" },
+  },
+];
+
 export interface BlockSettings {
   opening: number;
   rib: number;
@@ -24,6 +126,7 @@ export interface SolidDesign {
   perSide: number;
   regions: Record<Region, BlockSettings>;
   blockYaw?: Record<string, number>;
+  zoneMorphology?: ZoneMorphologyMap;
 }
 
 export const SOLID_RANGES = {
@@ -40,7 +143,14 @@ export const LOAD_CASES = [
 
 export type LoadCase = (typeof LOAD_CASES)[number]["id"];
 export type BlockSide = "lateral" | "medial";
+export type Side = BlockSide;
 export const SIDE_NAME: Record<BlockSide, string> = { lateral: "外侧", medial: "内侧" };
+
+export function blockZoneKey(block: { region: Region; side: Side }): keyof ZoneMorphologyMap {
+  if (block.region === "forefoot") return "forefoot";
+  if (block.region === "midfoot") return "midfoot";
+  return block.side === "lateral" ? "heelLateral" : "heelMedial";
+}
 
 export const SOLID_ZONES = [.32, .57] as const;
 export const OUTSOLE = 3;

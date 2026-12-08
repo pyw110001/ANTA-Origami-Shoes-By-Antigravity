@@ -8,11 +8,32 @@ export interface CmfFaceRange {
   count: number;
 }
 
-export function traceFocus(scene: Group, ranges: readonly CmfFaceRange[]) {
+export interface CmfFocusOverlay {
+  node: string;
+  part: string;
+  region: string;
+  geometry: BufferGeometry;
+}
+
+export interface CmfTraceFocusResult {
+  bounds: Box3;
+  overlays: CmfFocusOverlay[];
+}
+
+export function filterRangesByParts(
+  ranges: readonly CmfFaceRange[],
+  parts: readonly string[] | null | undefined,
+): CmfFaceRange[] {
+  if (!parts || parts.length === 0) return [...ranges];
+  const allowed = new Set(parts);
+  return ranges.filter(range => allowed.has(range.part));
+}
+
+export function traceFocus(scene: Group, ranges: readonly CmfFaceRange[]): CmfTraceFocusResult {
   scene.updateMatrixWorld(true);
   const bounds = new Box3();
-  const triangles = new Map<string, number[]>();
-  for (const { node, region, start, count } of ranges) {
+  const buckets = new Map<string, { node: string; part: string; region: string; vertices: number[] }>();
+  for (const { node, region, part, start, count } of ranges) {
     const mesh = scene.getObjectByName(node);
     if (!(mesh instanceof Mesh) || mesh.userData.cmfRegion !== region) {
       throw new Error("追踪部位与 GLB 分区不符 " + node);
@@ -23,20 +44,23 @@ export function traceFocus(scene: Group, ranges: readonly CmfFaceRange[]) {
         (start + count) * 3 > (index?.count ?? position.count)) {
       throw new Error("追踪部位的三角面范围无效 " + node);
     }
-    const vertices = triangles.get(node) ?? [];
+    const key = node + "::" + part + "::" + region;
+    const entry = buckets.get(key) ?? { node, part, region, vertices: [] };
     for (let offset = start * 3; offset < (start + count) * 3; offset++) {
       const vertex = index ? index.getX(offset) : offset;
-      vertices.push(position.getX(vertex), position.getY(vertex), position.getZ(vertex));
+      entry.vertices.push(position.getX(vertex), position.getY(vertex), position.getZ(vertex));
     }
-    triangles.set(node, vertices);
+    buckets.set(key, entry);
   }
-  if (triangles.size === 0) throw new Error("该构型缺少可追踪的三角面。");
-  const overlays = Array.from(triangles, ([node, vertices]) => {
+  if (buckets.size === 0) throw new Error("该构型缺少可追踪的三角面。");
+  const overlays: CmfFocusOverlay[] = Array.from(buckets.values(), ({ node, part, region, vertices }) => {
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new Float32BufferAttribute(vertices, 3));
     geometry.computeBoundingBox();
+    geometry.userData = { node, part, region };
     bounds.union(geometry.boundingBox!.clone().applyMatrix4(scene.getObjectByName(node)!.matrixWorld));
-    return { node, geometry };
+    return { node, part, region, geometry };
   });
   return { bounds, overlays };
 }
+
