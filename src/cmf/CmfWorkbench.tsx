@@ -13,26 +13,28 @@ import { disposeAssetScene, loadCmfScene, readCmfAsset } from "./cmfAsset.ts";
 import {
   CMF_PALETTE_PRESETS, CMF_VIEWS, DEFAULT_BRIDGE_FACET_COLOR, FINISHES, FOLD_NAMES, KNIT_PRESETS,
   MATERIALS, UPPER_PATTERNS, VARIANT_IDS, applyPalettePreset, attachSuperA, canAttachSuperA,
-  cmfMaterialsCsv, defaultPatternRecipe, findPalettePreset, foldRegionLabel, isUpperRegion,
-  newCmfProject, shoeFold, variantTitle, writeCmfProject,
+  defaultPatternRecipe, findPalettePreset, foldRegionLabel, isUpperRegion,
+  newCmfProject, shoeFold, variantTitle,
   type BridgeFacetAccentOptions, type CmfAsset, type CmfAssignment, type CmfPaletteCategory,
   type CmfPalettePresetId, type CmfPatternRecipe, type CmfProject, type CmfRegion, type CmfVariant,
   type FinishPreset, type MaterialPreset, type UpperPatternId, type VariantId,
 } from "./cmfProject.ts";
 import type { FoldEntry } from "./cmfCatalog.ts";
 import { createCmfViewer, type CmfViewer } from "./cmfViewer.ts";
-import { mountProceduralSoleOnUpper, type ProceduralSolePayload } from "./proceduralBridge.ts";
+import { activeExperiment, reviewCsv, geometryTitle, draftKey } from "../review.ts";
+import { WIDE_WATERBOMB, FOLD_ENTRIES } from "./cmfCatalog.ts";
 import "./cmf.css";
 
 const REVEAL_STAGES: readonly { id: CmfRevealStage; label: string }[] = [
-  { id: "sketch", label: "草图" },
-  { id: "solid", label: "实体" },
+  { id: "sketch", label: "线框" },
+  { id: "solid", label: "素模" },
   { id: "cmf", label: "CMF" },
 ] as const;
 
 const STUDIO_LIGHTS: readonly { id: StudioLighting; label: string; icon: typeof Moon }[] = [
-  { id: "dark-rim", label: "暗黑", icon: Moon },
-  { id: "office", label: "办公", icon: Lightbulb },
+  { id: "dark-rim", label: "轮廓", icon: Moon },
+  { id: "office", label: "白棚", icon: Lightbulb },
+  { id:"raking",label:"掠射",icon:Sun },
   { id: "daylight", label: "日光", icon: Sun },
 ] as const;
 
@@ -58,9 +60,9 @@ const INSPECTOR_TABS: readonly { id: InspectorTab; label: string }[] = [
 
 const PRESET_FILTERS: readonly { id: PresetFilter; label: string }[] = [
   { id: "all", label: `全部 ${CMF_PALETTE_PRESETS.length}` },
-  { id: "selected", label: "☑ 汇报入选" },
-  { id: "commuter", label: "通勤/量产" },
-  { id: "racing", label: "竞速/概念" },
+  { id: "selected", label: "轻跑" },
+  { id: "commuter", label: "通勤" },
+  { id: "racing", label: "实验概念" },
 ] as const;
 
 const MAX_HISTORY = 40;
@@ -127,10 +129,7 @@ export function CmfWorkbench({
   assemblies,
   forms,
   onChooseForm,
-  initialRegion,
-  initialVariant,
-  proceduralSole,
-  proceduralRevision = 0,
+
 }: {
   project: CmfProject;
   onProject: Dispatch<SetStateAction<CmfProject>>;
@@ -138,29 +137,30 @@ export function CmfWorkbench({
   assemblies: readonly CmfAsset[];
   forms: readonly FoldEntry[];
   onChooseForm: (asset: CmfAsset) => void;
-  initialRegion?: string;
-  initialVariant?: VariantId;
-  proceduralSole?: ProceduralSolePayload | null;
-  proceduralRevision?: number;
 }) {
-  const [selection, setSelection] = useState({
-    variant: initialVariant ?? "A",
-    region: initialRegion ?? firstRegion(project.asset.manifest.regions).id,
-  });
+  const flow=bindings.flow;
+  const {lighting,setLighting}=flow;
+  const selection={variant:flow.variant,region:flow.region};
+  const [split,setSplit]=useState<number|null>(null);
+  const [differences,setDifferences]=useState(false);
+  const [expanded,setExpanded]=useState(false);
+
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("presets");
   const [presetFilter, setPresetFilter] = useState<PresetFilter>("all");
   const [revealStage, setRevealStage] = useState<CmfRevealStage>("cmf");
-  const [lighting, setLighting] = useState<StudioLighting>("dark-rim");
+
   const [importing, setImporting] = useState(false);
-  const [shapeAsset, setShapeAsset] = useState<CmfAsset | null>(null);
-  const [useProcedural, setUseProcedural] = useState(Boolean(proceduralSole));
+  const [compareForms,setCompareForms]=useState(false);
+
   const [bridgeAccent, setBridgeAccent] = useState<BridgeFacetAccentOptions>({
     enabled: false,
     facetIndex: 0,
     color: DEFAULT_BRIDGE_FACET_COLOR,
   });
   const [bridgeFacetCount, setBridgeFacetCount] = useState(0);
-  const [dustShield, setDustShield] = useState(false);
+  const dustShield=flow.review.shield;
+  const shieldA=!!flow.book.drafts[draftKey(project,"A")]?.shield;
+  const shieldB=!!flow.book.drafts[draftKey(project,"B")]?.shield;
   const [forceFlow, setForceFlow] = useState(false);
   const [techPackSheet, setTechPackSheet] = useState<{ url: string; blob: Blob } | null>(null);
   const [state, setState] = useState<{ key: string; error?: string } | null>(null);
@@ -188,8 +188,8 @@ export function CmfWorkbench({
   const importRequest = useRef(0);
   const current = useRef(project);
   current.current = project;
-  const displaySettings = useRef({ revealStage, lighting, bridgeAccent, dustShield, forceFlow });
-  displaySettings.current = { revealStage, lighting, bridgeAccent, dustShield, forceFlow };
+  const displaySettings = useRef({ revealStage, lighting, bridgeAccent, shieldA, shieldB, forceFlow });
+  displaySettings.current = { revealStage, lighting, bridgeAccent, shieldA, shieldB, forceFlow };
   const handlersRef = useRef({
     pick: (_variant: VariantId, _region: string) => {},
     undo: () => {},
@@ -201,13 +201,10 @@ export function CmfWorkbench({
   const { length, width, height } = manifest.dimensionsMm;
   const whole = manifest.version === 2;
   const fold = shoeFold(manifest);
-  const compareForms = shapeAsset === asset;
-  const proceduralActive = Boolean(useProcedural && proceduralSole && !compareForms);
-  const previewKey = compareForms
-    ? "forms"
-    : proceduralActive
-      ? `procedural:${proceduralRevision}:${manifest.sha256}`
-      : manifest.sha256;
+  const proceduralSole=compareForms?undefined:activeExperiment(project,flow.book);
+  const proceduralActive=!!proceduralSole;
+  const previewKey=compareForms?"forms-"+forms[0].asset.manifest.revision:manifest.sha256;
+
   const compatibleAssembly = assemblies.find(assembly => canAttachSuperA(project, assembly));
   const region = manifest.regions.find(item => item.id === selection.region) ?? firstRegion(manifest.regions);
   const soleRegions = manifest.regions.filter(item => !isUpperRegion(item));
@@ -318,13 +315,6 @@ export function CmfWorkbench({
   useEffect(() => () => { importRequest.current++; }, []);
 
   useEffect(() => {
-    if (proceduralSole && proceduralRevision > 0) {
-      setShapeAsset(null);
-      setUseProcedural(true);
-    }
-  }, [proceduralSole, proceduralRevision]);
-
-  useEffect(() => {
     return () => {
       if (techPackSheet) URL.revokeObjectURL(techPackSheet.url);
     };
@@ -333,12 +323,8 @@ export function CmfWorkbench({
   useEffect(() => {
     let live = true;
     setState(null);
-    const baseUpperAsset = forms[0]?.asset ?? asset;
-    const assets = compareForms
-      ? forms.map(form => form.asset)
-      : proceduralActive
-        ? [baseUpperAsset]
-        : [asset];
+    const assets=compareForms?forms.map(form=>form.asset):[asset];
+
     Promise.allSettled(assets.map(loadCmfScene)).then(results => {
       const scenes = results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
       if (!live || !viewport.current) {
@@ -347,12 +333,9 @@ export function CmfWorkbench({
       }
       try {
         for (const result of results) if (result.status === "rejected") throw result.reason;
-        let primaryScene = scenes[0];
-        if (proceduralActive && proceduralSole) {
-          primaryScene = mountProceduralSoleOnUpper(scenes[0], proceduralSole.parts);
-          disposeAssetScene(scenes[0]);
-        }
-        const formsBaseline = compareForms ? newCmfProject(forms[0].asset).variants.A : null;
+        const primaryScene=scenes[0];
+        const formsBaseline=compareForms?current.current.variants[variant]:null;
+
         const created = createCmfViewer(viewport.current, compareForms && formsBaseline ? {
           kind: "forms",
           entries: forms.map(({ label, asset }, i) => ({ label, revision: asset.manifest.revision, scene: scenes[i] })),
@@ -375,9 +358,8 @@ export function CmfWorkbench({
         if (cfg.bridgeAccent.enabled) {
           created.setBridgeFacetAccent(cfg.bridgeAccent);
         }
-        if (cfg.dustShield) {
-          created.setDustShield(true);
-        }
+        if (!compareForms) created.setDustShield(cfg.shieldA,cfg.shieldB);
+        created.restorePose(flow.camera.current);
         if (cfg.forceFlow) {
           created.setForceFlow(true);
         }
@@ -389,10 +371,14 @@ export function CmfWorkbench({
     });
     return () => {
       live = false;
+      if(viewer.current)flow.camera.current=viewer.current.capturePose();
       viewer.current?.dispose();
       viewer.current = null;
     };
-  }, [asset, compareForms, forms, previewKey, proceduralActive, proceduralSole]);
+  }, [asset,compareForms,forms,previewKey]);
+  useEffect(()=>{
+    viewer.current?.setComparison(compareForms?null:split, !compareForms&&differences);
+  },[compareForms,split,differences,ready,project]);
 
   useEffect(() => {
     viewer.current?.update(project);
@@ -411,8 +397,8 @@ export function CmfWorkbench({
   }, [bridgeAccent]);
 
   useEffect(() => {
-    viewer.current?.setDustShield(dustShield);
-  }, [dustShield]);
+    if(!compareForms)viewer.current?.setDustShield(shieldA,shieldB);
+  }, [shieldA,shieldB,compareForms]);
 
   useEffect(() => {
     viewer.current?.setForceFlow(forceFlow);
@@ -421,6 +407,8 @@ export function CmfWorkbench({
   // Keyboard shortcuts for Undo (Ctrl/Cmd+Z) and Redo (Ctrl/Cmd+Shift+Z or Ctrl+Y)
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (workbenchRef.current?.closest("[inert]")) return;
+      if (event.key === "Escape") setExpanded(false);
       if (compareForms) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) {
@@ -463,10 +451,8 @@ export function CmfWorkbench({
 
   function selectVariantAndRegion(nextVariant: VariantId, nextRegion?: string) {
     if (nextVariant !== selection.variant) captureVariantFlip();
-    setSelection(prev => ({
-      variant: nextVariant,
-      region: nextRegion ?? prev.region,
-    }));
+    flow.pick(nextVariant,nextRegion??selection.region);
+
   }
 
   function selectRevealStage(nextStage: CmfRevealStage) {
@@ -574,7 +560,7 @@ export function CmfWorkbench({
       setBridgeAccent(prev => ({ ...prev, color: preset.bridgeAccentColor! }));
     }
     if (preset.recommendedDustShield !== undefined) {
-      setDustShield(preset.recommendedDustShield);
+      flow.patch({shield:!!fold&&!proceduralActive&&preset.recommendedDustShield});
     }
     pulseElement(buttonEl);
     bindings.setNotice({ text: `方案 ${variant} 已套用「${preset.name}」(${preset.sourceTag})。` });
@@ -602,8 +588,8 @@ export function CmfWorkbench({
     onProject(prev => ({
       ...prev,
       variants: {
-        A: structuredClone(prev.variants.B),
-        B: structuredClone(prev.variants.A),
+        A: prev.variants.B,
+        B: prev.variants.A,
       },
     }));
     pulseElement(buttonEl);
@@ -618,10 +604,11 @@ export function CmfWorkbench({
     setImporting(true);
     try {
       const loadedAsset = await readCmfAsset(files);
+      if(loadedAsset.manifest.revision.startsWith("lab-"))throw Error("请从打开方案载入包含工况的实验档案。");
       if (request !== importRequest.current) return;
-      setShapeAsset(null);
-      onProject(newCmfProject(loadedAsset));
-      setSelection({ variant: "A", region: firstRegion(loadedAsset.manifest.regions).id });
+      setCompareForms(false);
+      flow.setFeature("");onProject(newCmfProject(loadedAsset));
+      flow.pick("A",firstRegion(loadedAsset.manifest.regions).id);
       bindings.setNotice({ text: "已导入几何 " + loadedAsset.manifest.revision + "，并载入默认配色。" });
     } catch (err) {
       if (request === importRequest.current) {
@@ -632,14 +619,8 @@ export function CmfWorkbench({
     }
   }
 
-  function save() {
-    const saved = project.journey ? { ...project, journey: { ...project.journey, variant, editorRegion: region.id } } : project;
-    download(prefix + ".json", writeCmfProject(saved), "application/json");
-    bindings.setNotice({ text: "已保存 A/B 方案和 GLB，可离线重开。" });
-  }
-
   function exportCsv() {
-    download(prefix + "-materials.csv", cmfMaterialsCsv(project), "text/csv;charset=utf-8");
+    download(prefix + "-materials.csv", reviewCsv(project,flow.book), "text/csv;charset=utf-8");
     bindings.setNotice({ text: "已导出两套方案的分区用料表。" });
   }
 
@@ -672,9 +653,13 @@ export function CmfWorkbench({
     try {
       const blob = await viewer.current.techPackPng({
         atssl: proceduralSole?.atssl ?? null,
-        proceduralLabel: proceduralActive ? proceduralSole?.label : undefined,
+        proceduralLabel: proceduralSole ? geometryTitle(project)+" · "+proceduralSole.load+" · "+proceduralSole.travel.toFixed(2)+" mm" : undefined,
+        notes:VARIANT_IDS.map(v=>{
+          const r=flow.book.drafts[draftKey(project,v)];
+          return v+" · "+(r?.outcome??"待评审")+"  "+(r?.shield?"覆膜候选 · 待验证  ":"")+(r?.notes??"")+"  后续 "+(r?.next||"待定");
+        }),
         bridgeAccent,
-        dustShield,
+        dustShield:shieldA||shieldB,
         forceFlow,
       });
       const url = URL.createObjectURL(blob);
@@ -701,37 +686,30 @@ export function CmfWorkbench({
   function applyUpper() {
     if (!compatibleAssembly) return;
     onProject(attachSuperA(project, compatibleAssembly));
-    setSelection(prev => ({ ...prev, region: firstRegion(compatibleAssembly.manifest.regions).id }));
+    flow.pick(variant,firstRegion(compatibleAssembly.manifest.regions).id);
     bindings.setNotice({ text: "已接入 SUPER A 鞋面，带入两套鞋底配方。" });
   }
 
   function chooseForm(next: CmfAsset) {
     importRequest.current++;
     setImporting(false);
-    setShapeAsset(null);
-    setUseProcedural(false);
+    setCompareForms(false);
+
     onChooseForm(next);
   }
 
   function toggleCompare(nextCompare: boolean) {
     if (nextCompare === compareForms) return;
-    if (nextCompare && project.view === "upperDetail") {
-      onProject(prev => ({ ...prev, view: "lateral" }));
-    }
-    if (nextCompare) setUseProcedural(false);
-    setShapeAsset(nextCompare ? asset : null);
+    setSplit(null);setDifferences(false);
+    setCompareForms(nextCompare);
   }
 
   const activeLightingLabel = STUDIO_LIGHTS.find(item => item.id === lighting)?.label ?? "暗黑";
   const activeStageLabel = REVEAL_STAGES.find(item => item.id === revealStage)?.label ?? "CMF";
-  const geometryRevision = proceduralActive && proceduralSole
-    ? `PROC · ${proceduralSole.label}`
-    : manifest.assembly
-      ? manifest.assembly.soleRevision
-      : manifest.revision;
-  const dimensionSummary = proceduralActive && proceduralSole
-    ? `${proceduralSole.design.sole.length}×${proceduralSole.design.sole.width} mm`
-    : [length, width, height].map(value => Number(value.toFixed(1))).join("×") + " mm";
+  const geometryRevision = proceduralSole
+    ? manifest.revision+" · "+proceduralSole.travel.toFixed(2)+" mm"
+    : manifest.assembly?.soleRevision??manifest.revision;
+  const dimensionSummary = (proceduralSole?"整鞋 ":"")+[length,width,height].map(v=>Number(v.toFixed(1))).join("×")+" mm";
   const safeFacetDisplay = bridgeFacetCount > 0
     ? `${((bridgeAccent.facetIndex % bridgeFacetCount) + bridgeFacetCount) % bridgeFacetCount + 1}/${bridgeFacetCount}`
     : "0/0";
@@ -750,11 +728,12 @@ export function CmfWorkbench({
     redo: () => redo(),
   };
 
-  return <div ref={workbenchRef} style={{ display: "contents" }}>
+  return <div ref={workbenchRef} data-expanded={expanded} style={{ display: "contents" }}>
     <WorkbenchShell {...bindings} mode={null} edition={whole || compareForms ? "SUPER A · 整鞋 CMF" : "Water Bomb · CMF 评审"}
       footer={compareForms ? "SUPER A · 三款形态对照" : fold ? "SUPER A " + FOLD_NAMES[fold] + " · 形态与工艺评审" :
         whole ? "SUPER A · 整鞋材质与工艺预览" : manifest.source.variant + " · 材质与工艺预览"}
-      onSave={compareForms ? undefined : save}
+      onSave={flow.save}
+      onPresent={() => { if (viewer.current) flow.camera.current = viewer.current.capturePose(); }}
       exports={compareForms ? [
         { format: "png", label: "三款形态对照 PNG", run: exportComparison, disabled: !ready },
       ] : [
@@ -777,15 +756,15 @@ export function CmfWorkbench({
                 {form.label}
               </button>
             ))}
-            {proceduralSole && (
+            {flow.labAsset && (
               <button
                 type="button"
                 className="cmf-procedural-pill"
                 aria-pressed={proceduralActive}
-                title={`当前参数化中底：${proceduralSole.label}`}
+                title={flow.labAsset.manifest.source.variant}
                 onClick={() => {
-                  setShapeAsset(null);
-                  setUseProcedural(true);
+                  setCompareForms(false);
+                  chooseForm(flow.labAsset!);
                 }}
               >
                 参数化中底
@@ -793,6 +772,10 @@ export function CmfWorkbench({
             )}
           </nav>
 
+          {(compareForms||fold==="waterbomb")&&<button className="tool-mini" title="切换水雷折腰窗" onClick={()=>{
+            if(compareForms)flow.setWide(!flow.wide);
+            else chooseForm(flow.wide?FOLD_ENTRIES[0].asset:WIDE_WATERBOMB);
+          }}>{flow.wide?"1.12×":"1.00×"}</button>}
           <span className="cmf-strip-sep" aria-hidden="true" />
 
           <div ref={revealBarRef} className="cmf-segmented-pill cmf-stage-peek" role="group" aria-label="三阶段透视">
@@ -833,7 +816,7 @@ export function CmfWorkbench({
           <div className="cmf-strip-right">
             <div className="cmf-seg-group cmf-compare-toggle" role="group" aria-label="视图对照模式">
               <button type="button" aria-pressed={!compareForms} onClick={() => toggleCompare(false)}>A/B</button>
-              <button type="button" aria-pressed={compareForms} onClick={() => toggleCompare(true)}>三款</button>
+              <button type="button" aria-pressed={compareForms} onClick={() => toggleCompare(true)} disabled={!fold}>三款</button>
             </div>
 
             <input className="visually-hidden" type="file" accept=".glb,.json" multiple tabIndex={-1}
@@ -882,7 +865,7 @@ export function CmfWorkbench({
           </nav>
 
           <div className="cmf-geo-telemetry technical" title={title}>
-            <span>{compareForms ? "3-FOLD SYNC" : geometryRevision}</span>
+            <span>{compareForms ? recipe.name : geometryRevision}</span>
             <span className="cmf-dot-sep" aria-hidden="true">/</span>
             <span>{compareForms ? "280×105 mm" : dimensionSummary}</span>
           </div>
@@ -892,12 +875,27 @@ export function CmfWorkbench({
         <div className="cmf-stage" data-gsap="reveal">
           <div className="cmf-viewport" aria-busy={!ready && !error}>
             <div className="cmf-canvas" ref={viewport} />
+            {!compareForms&&split!==null&&<div className="split-scrub" style={{left:split+"%"}}><span title="拖动比较配方" onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
+              onPointerMove={e=>{
+                if(!e.currentTarget.hasPointerCapture(e.pointerId))return;
+                const rect=viewport.current!.getBoundingClientRect();
+                setSplit(Math.min(99,Math.max(1,Math.round((e.clientX-rect.left)/rect.width*100))));
+              }}>↔</span></div>}
+            <div className="compare-tools">
+              {!compareForms&&<>
+              <button aria-pressed={split!==null} onClick={()=>setSplit(split===null?50:null)}>滑动分屏</button>
+              {split!==null&&<input type="range" aria-label="分屏位置" min="1" max="99" value={split} onChange={e=>setSplit(Number(e.target.value))}/>}
+              <button aria-pressed={differences} onClick={()=>setDifferences(!differences)}>仅看差异</button>
+              <button disabled={!ready} onClick={()=>flow.pin(viewer.current?.candidateImage(variant))}>收藏 {variant}</button>
+              <button onClick={()=>flow.go(5)}>通勤评价</button></>}
+              <button onClick={()=>setExpanded(!expanded)}>{expanded?"显示面板":"隐藏面板"}</button>
+            </div>
             <div className="cmf-tile-labels">
               {compareForms ? forms.map(form => (
                 <div className="cmf-tile" key={form.key}>
                   <button type="button" className="cmf-tile-title" onClick={() => chooseForm(form.asset)}>
                     <span className="cmf-letter">●</span>
-                    <span>{form.label} · CMF</span>
+                    <span>{form.label} · {form.key==="waterbomb"?(flow.wide?"1.12×":"1.00×"):""} {variant} 同色</span>
                   </button>
                 </div>
               )) : VARIANT_IDS.map(id => (
@@ -959,7 +957,7 @@ export function CmfWorkbench({
                     className="cmf-atssl-pill technical"
                     title={`ATSSL 5D 力学摘要 · ${proceduralSole.label} · DFM ${proceduralSole.atssl.dfm.overall.toUpperCase()}`}
                   >
-                    <span className="cmf-atssl-tag">ATSSL</span>
+                    <span className="cmf-atssl-tag">估算</span>
                     <span>DS I {proceduralSole.atssl.ds1.toFixed(1)}</span>
                     <span className="cmf-dot-sep">/</span>
                     <span>DS II {proceduralSole.atssl.ds2.toFixed(1)}</span>
@@ -982,7 +980,7 @@ export function CmfWorkbench({
           ) : (
             <>
               <span className="cmf-telemetry-hint technical">
-                {activeLightingLabel} · {activeStageLabel} · 同步相机 · 拖动旋转 / 滚轮缩放
+                {variant} 配方 · {activeLightingLabel} · {activeStageLabel} · 同步相机 · 仅对比 GH 形态
               </span>
               <button type="button" className="cmf-bom-trigger" onClick={() => toggleCompare(false)}>
                 <span>返回 A/B 精细配色</span>
@@ -1412,10 +1410,10 @@ export function CmfWorkbench({
                       type="button"
                       className="cmf-m4-toggle"
                       aria-pressed={dustShield}
-                      title="在贯通孔洞覆加磨砂半透防尘防水 TPU 膜"
-                      onClick={() => setDustShield(prev => !prev)}
+                      title="工艺候选 · 实样防尘和耐久待验证" disabled={proceduralActive||!fold}
+                      onClick={() => flow.patch({shield:!dustShield})}
                     >
-                      <span>防尘膜 TPU</span>
+                      <span>覆膜候选</span>
                     </button>
                     <button
                       type="button"
@@ -1704,7 +1702,7 @@ export function CmfWorkbench({
             <h2 id="cmf-techpack-title">SUPER A · Tech-Pack 评审单</h2>
             <p className="technical">
               {geometryRevision} · {dimensionSummary}
-              {proceduralSole?.atssl ? ` · ATSSL DS I ${proceduralSole.atssl.ds1.toFixed(1)} / ER ${proceduralSole.atssl.energyReturnPct.toFixed(0)}%` : ""}
+              {proceduralSole?.atssl ? ` · 估算 DS I ${proceduralSole.atssl.ds1.toFixed(1)} / ER ${proceduralSole.atssl.energyReturnPct.toFixed(0)}%` : ""}
             </p>
           </div>
           <div className="cmf-bom-header-actions">

@@ -12,7 +12,7 @@ import {
   type AtsslResult,
 } from "./mechanics/atsslSolver.ts";
 import type { RunnerProfileId } from "./mechanics/benchmarks.ts";
-import type { MidsoleMaterialId } from "./mechanics/constitutive.ts";
+
 import { useStageEnter } from "./motion/gsapSetup.ts";
 import type { HeelSwapConfig } from "./origami/registry.ts";
 import type { SolidDraft } from "./project.ts";
@@ -69,6 +69,8 @@ export interface ProceduralSoleHandoff {
   design: SolidDesign;
   parts: SolidPart[];
   heelSwap: HeelSwapConfig | null;
+  load: LoadCase;
+  travel: number;
   atssl: AtsslResult | null;
   label: string;
 }
@@ -132,12 +134,13 @@ export function SolidWorkbench({
 
   // Panel tabs for Layout (排鞋底) and Press (做压缩)
   const [layoutTab, setLayoutTab] = useState<SolidPanelTab>("zone");
+  const [ghost,setGhost]=useState(true);
   const [pressTab, setPressTab] = useState<PressPanelTab>("press");
 
   // 4-Zone Molded-Foam Visuals & ATSSL Biomechanics state (persisted across tab/mode switches)
   const [zoneTintEnabled, setZoneTintEnabled] = useState<boolean>(true);
   const [forceOverlayEnabled, setForceOverlayEnabled] = useState<boolean>(false);
-  const [atsslMaterial, setAtsslMaterial] = useState<MidsoleMaterialId>("nitrogen-80");
+  const {material:atsslMaterial, setMaterial:setAtsslMaterial} = bindings.flow;
   const [atsslProfile, setAtsslProfile] = useState<RunnerProfileId>("novice");
   const [atsslBenchmark, setAtsslBenchmark] = useState<string>("atssl-h1");
   const [atsslGait, setAtsslGait] = useState<number>(0.15);
@@ -253,6 +256,9 @@ export function SolidWorkbench({
     [renderedParts, block, presentation, sectionTargetY],
   );
 
+  const restParts = useMemo(()=>presentation==="section" && ghost && testVisible
+    ?solidAssembly(model,load,0):undefined,[presentation,ghost,testVisible,model,load]);
+
   const readings = useMemo(() => {
     if (mode !== "unit") return null;
     const b = meshBounds(renderedParts[0].points);
@@ -271,6 +277,7 @@ export function SolidWorkbench({
     parts: renderedParts,
     presentation,
     cut: section,
+    restParts,
     trace,
     point: activeContactPoint,
     stressMap: renderedStressMap,
@@ -424,7 +431,9 @@ export function SolidWorkbench({
       design,
       parts: handoffParts,
       heelSwap: null,
-      atssl: activeAtssl,
+      load: sample ? "uniform" : activeKind,
+      travel: sample ? 0 : effectiveTravel,
+      atssl: sample ? null : activeAtssl,
       label: `${presetLabel}${archTag} · ${design.sole.length}×${design.sole.width}mm`,
     });
   }
@@ -515,7 +524,7 @@ export function SolidWorkbench({
     : section
       ? "剖切 Y=" + section.y.toFixed(1) + " · " + SIDE_NAME[section.side]
       : heatmapEnabled && !sample
-        ? "ATSSL 3D 应力云图 · t=" + (atsslGait * 0.2).toFixed(2) + "s"
+        ? "ATSSL 应力趋势示意 · t=" + (atsslGait * 0.2).toFixed(2) + "s"
         : forceOverlayEnabled && !sample
           ? "3D 力流矢量 · " +
             (liveAtssl.auxeticActive
@@ -560,6 +569,7 @@ export function SolidWorkbench({
         family="waterbomb-block"
         zoneMorphology={activeZoneMorphology}
         currentTravelMm={effectiveTravel}
+        onTravel={mode==="press"&&!sample ? mm=>onDraft({displacement:Math.min(MAX_TRAVEL,mm),view:"side",presentation:"section"}):undefined}
         blocks={atsslBlocks}
         materialId={atsslMaterial}
         onMaterialChange={setAtsslMaterial}
@@ -694,9 +704,13 @@ export function SolidWorkbench({
                   { id: "press", label: "压缩" },
                   { id: "zone", label: "分区" },
                   { id: "arch", label: "分区构型" },
-                  { id: "atssl", label: "ATSSL力学" },
+                  { id: "atssl", label: "工程估算" },
                 ]}
               />
+              {presentation==="section"&&<div className="sim-caption">
+                <label><input type="checkbox" checked={ghost} onChange={e=>setGhost(e.target.checked)}/> 叠加初始剖面（琥珀色）</label>
+                <div>几何下压 {effectiveTravel.toFixed(2)} mm · {limit.contact?<button className="button" onClick={locateContact}>定位首次接触 {limit.at.toFixed(2)} mm</button>:"范围内未触壁"}</div>
+              </div>}
               {pressTab === "press" && (
                 <div className="mission-panel-stack">
                   <LoadPicker load={loadKind} onLoad={changeLoad} />
@@ -763,6 +777,12 @@ export function SolidWorkbench({
                   </select>
                 </label>
               )}
+              <div className="sim-caption">共享工况 · {atsslMaterial} · 几何对比不预测材料性能
+                {baseline&&<label>固定基准，仅调后跟高度 {design.stack.heel} mm
+                  <input type="range" aria-label="单变量后跟高度" min={24} max={40} step={0.5} value={design.stack.heel}
+                    onChange={e=>update({...baseline,stack:{...baseline.stack,heel:+e.target.value}})}/>
+                </label>}
+              </div>
               <SolidCompareControls
                 rows={comparable}
                 saved={baseline !== null}
@@ -776,7 +796,7 @@ export function SolidWorkbench({
           )}
         </div>
         <section className="pipeline-handoff-bar pipeline-handoff-bar--solid" aria-label="阶段流转">
-          <span className="pipeline-step-tag">STEP 03</span>
+          <span className="pipeline-step-tag">实验中底</span>
           <div className="pipeline-bar-actions">
             <button type="button" className="button pipeline-bar-btn" onClick={() => bindings.stages.select("crease")}>
               <ArrowLeft size={12} />
@@ -784,10 +804,10 @@ export function SolidWorkbench({
             </button>
             <button type="button" className="button pipeline-bar-btn" onClick={bindings.stages.sync}>
               <RefreshCw size={12} />
-              同步草图
+              同步鞋底轮廓
             </button>
-            <button type="button" className="button primary pipeline-cta-btn" onClick={handleSendToCmf}>
-              <span>前往 04 CMF</span>
+            <button type="button" className="button primary pipeline-cta-btn" disabled={testVisible && sim.solving} onClick={handleSendToCmf}>
+              <span>挂载至整鞋</span>
               <ArrowRight size={12} />
             </button>
           </div>

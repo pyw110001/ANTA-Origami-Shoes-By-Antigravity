@@ -18,7 +18,7 @@ export const DURATION_STAGE = 0.72 as const;
 
 /** Shared Phase 2 contract types */
 export type CmfRevealStage = "sketch" | "solid" | "cmf";
-export type StudioLighting = "dark-rim" | "office" | "daylight";
+export type StudioLighting = "dark-rim" | "office" | "daylight" | "raking";
 
 /** Checks whether the user prefers reduced motion. Safe in non-DOM/SSR environments. */
 export function prefersReducedMotion(): boolean {

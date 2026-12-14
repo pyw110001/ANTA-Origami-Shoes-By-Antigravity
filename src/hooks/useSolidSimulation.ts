@@ -1,3 +1,4 @@
+import SolidSimulationWorker from "../workers/solidSim.worker.ts?worker&inline";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MAX_TRAVEL, TEST_TRAVEL, type LoadCase, type SolidDesign } from "../solidDesign.ts";
 import type { SolidLimit } from "../solidMotion.ts";
@@ -112,10 +113,7 @@ export function useSolidSimulation({
       if (workerDisabledRef.current || typeof Worker === "undefined") return null;
       if (workerRef.current) return workerRef.current;
       try {
-        const instance = new Worker(
-          new URL("../workers/solidSim.worker.ts", import.meta.url),
-          { type: "module" },
-        );
+        const instance = new SolidSimulationWorker();
         workerRef.current = instance;
         return instance;
       } catch {

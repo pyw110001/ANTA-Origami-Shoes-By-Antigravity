@@ -24,6 +24,8 @@ export interface ProceduralSolePayload {
   design: SolidDesign;
   parts: SolidPart[];
   heelSwap: HeelSwapConfig | null;
+  load: import("../solidDesign.ts").LoadCase;
+  travel: number;
   atssl: AtsslResult | null;
   label: string;
 }

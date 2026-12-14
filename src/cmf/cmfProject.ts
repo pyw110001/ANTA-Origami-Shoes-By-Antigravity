@@ -33,13 +33,16 @@ export const FINISHES = {
 } as const;
 
 export const CMF_VIEWS = [
-  { id: "oblique", label: "外侧斜视" },
+  { id: "oblique", label: "前斜" },
   { id: "lateral", label: "外侧" },
   { id: "medial", label: "内侧" },
   { id: "top", label: "俯视" },
   { id: "bottom", label: "底视" },
-  { id: "detail", label: "后跟近看" },
-  { id: "upperDetail", label: "鞋面工艺近看" },
+  { id: "detail", label: "后跟" },
+  { id: "upperDetail", label: "鞋面" },
+  { id: "rear", label: "后斜" },
+  { id: "fore", label: "前掌" },
+  { id: "section", label: "剖面" },
 ] as const;
 
 export type MaterialPreset = keyof typeof MATERIALS;
@@ -1572,7 +1575,7 @@ export function variantTitle(project: CmfProject, variant: VariantId): string {
   return project.variants[variant].name.trim() || "方案 " + variant;
 }
 
-export function cmfMaterialsCsv(project: CmfProject): string {
+export function cmfMaterialsCsv(project: CmfProject, extra?: {headers:string[]; values:(id:VariantId)=>string[]}): string {
   const { manifest } = project.asset;
   const assembly = manifest.assembly;
   const headers = [
@@ -1581,6 +1584,7 @@ export function cmfMaterialsCsv(project: CmfProject): string {
   ];
   if (assembly) headers.push("鞋底版号", "鞋面版号", "鞋身分区", "织纹方向_deg", "织纹凹凸",
     "覆膜", "覆膜罩色_sRGB", "罩色强度", "覆膜光泽", "胶印", "胶印颜色_sRGB", "胶印光泽", "胶印凸感");
+  if(extra) headers.push(...extra.headers);
   const rows = VARIANT_IDS.flatMap(id => manifest.regions.map(region => {
     const assignment = project.variants[id].assignments[region.id];
     const finish = FINISHES[assignment.finish];
@@ -1593,6 +1597,7 @@ export function cmfMaterialsCsv(project: CmfProject): string {
       knit?.directionDeg ?? "", knit?.relief ?? "",
       film ? (film.enabled ? "启用" : "关闭") : "", film?.tint ?? "", film?.strength ?? "", film?.gloss ?? "",
       print ? (print.enabled ? "启用" : "关闭") : "", print?.color ?? "", print?.gloss ?? "", print?.relief ?? "");
+    if(extra) row.push(...extra.values(id));
     return row;
   }));
   return "\ufeff" + [headers, ...rows].map(row => row.map(value => {

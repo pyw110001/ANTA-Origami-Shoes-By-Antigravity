@@ -1,43 +1,31 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
-  ArrowLeft,
   ArrowRight,
-  Box,
+  ChevronLeft,
   ChevronRight,
-  Database,
-  Eye,
-  Layers3,
-  Palette,
+  PencilLine,
+  X,
   Pause,
   Play,
   RotateCcw,
-  Sun,
-  X,
+  Box,
+  Star,
 } from "lucide-react";
-import { WorkbenchShell, type WorkbenchBindings } from "../WorkbenchShell.tsx";
-import { download } from "../files.ts";
-import { disposeAssetScene, loadCmfScene } from "../cmf/cmfAsset.ts";
-import { FOLD_ENTRIES, WIDE_WATERBOMB } from "../cmf/cmfCatalog.ts";
+import { chapterTool } from "../workflow.ts";
+import { WorkbenchShell, ThemeButton, type WorkbenchBindings, type Flow } from "../WorkbenchShell.tsx";
+import { FOLD_ENTRIES, WIDE_WATERBOMB, type FoldEntry } from "../cmf/cmfCatalog.ts";
 import {
+  CMF_VIEWS,
+  CMF_PALETTE_PRESETS,
   applyPalettePreset,
-  isUpperRegion,
-  variantTitle,
-  writeCmfProject,
   type CmfAsset,
   type CmfProject,
-  type CmfView,
   type JourneyStep,
-  type ShoeFold,
-  type VariantId,
 } from "../cmf/cmfProject.ts";
 import { createCmfViewer, type CmfViewer } from "../cmf/cmfViewer.ts";
+import { disposeAssetScene, loadCmfScene } from "../cmf/cmfAsset.ts";
 import {
-  DURATION_FAST,
-  DURATION_MED,
-  EASE_EXPO,
   EASE_OUT,
-  Flip,
-  animateNumber,
   gsap,
   prefersReducedMotion,
   useGSAP,
@@ -45,109 +33,32 @@ import {
   type StudioLighting,
 } from "../motion/gsapSetup.ts";
 import {
-  FEATURE_LABELS,
   FOLD_TELEMETRY,
-  JOURNEY_COLORWAY_PREVIEWS,
-  SHOE_ENVELOPE,
   WATERBOMB_TRACES,
-  foldDynamicRegionLabel,
+  findTrace,
+  FEATURE_LABELS,
   type GhTrace,
   type InteractiveFeatureItem,
-  type JourneyColorwayPage,
-  type JourneyColorwayPreview,
 } from "./journeyData.ts";
+import {
+  activeExperiment,
+  chapters,
+  criteria,
+  weights,
+  weighted,
+  decisions,
+  geometryTitle,
+  hypotheses,
+  lightingNames,
+  survey,
+  reviewCsv,
+} from "../review.ts";
+import { download } from "../files.ts";
+import { SheetStudy } from "./SheetStudy.tsx";
+import { buildSheet } from "../connected.ts";
+import { connectedMaxAngle, type ConnectedDesign } from "../connectedDesign.ts";
 import "./journey.css";
-
-type JourneyCmfViewer = CmfViewer & {
-  setRevealStage?: (stage: CmfRevealStage, options?: { instant?: boolean }) => void;
-  setLighting?: (preset: StudioLighting, options?: { instant?: boolean }) => void;
-  setView?: (view: CmfView, options?: { instant?: boolean }) => void;
-  setFocusParts?: (parts: readonly string[] | null) => void;
-};
-
-const OPENINGS = [
-  { label: "基准 1.00×", short: "1.00×", asset: FOLD_ENTRIES[0].asset },
-  { label: "放宽 1.12×", short: "1.12×", asset: WIDE_WATERBOMB },
-] as const;
-
-const PROGRESSION_STAGES: readonly {
-  id: JourneyStep;
-  num: string;
-  title: string;
-  hudTag: string;
-}[] = [
-  { id: "sketch", num: "01", title: "折痕草图", hudTag: "01 BLUEPRINT · 折痕线框" },
-  { id: "solid", num: "02", title: "实体结构", hudTag: "02 SOLID · 实体素模" },
-  { id: "cmf", num: "03", title: "整鞋 CMF", hudTag: "03 STUDIO PBR · 整鞋 CMF" },
-] as const;
-
-const CAMERA_PRESETS: readonly { id: CmfView; label: string }[] = [
-  { id: "lateral", label: "外侧" },
-  { id: "oblique", label: "3/4" },
-  { id: "detail", label: "后跟" },
-  { id: "top", label: "俯视" },
-] as const;
-
-const LIGHTING_PRESETS: readonly { id: StudioLighting; label: string }[] = [
-  { id: "dark-rim", label: "暗棚" },
-  { id: "office", label: "冷光" },
-  { id: "daylight", label: "日光" },
-] as const;
-
-function AnimatedNumber({
-  value,
-  decimals = 0,
-  locale = false,
-  className,
-}: {
-  value: number;
-  decimals?: number;
-  locale?: boolean;
-  className?: string;
-}) {
-  const prevRef = useRef(value);
-  const [text, setText] = useState(() =>
-    locale ? Math.round(value).toLocaleString("en-US") : value.toFixed(decimals),
-  );
-
-  useEffect(() => {
-    const from = prevRef.current;
-    prevRef.current = value;
-    const tween = animateNumber({
-      from,
-      to: value,
-      decimals,
-      duration: DURATION_MED,
-      ease: EASE_OUT,
-      onUpdate: (num, formatted) => {
-        setText(locale ? Math.round(num).toLocaleString("en-US") : formatted);
-      },
-    });
-    return () => {
-      tween.kill();
-    };
-  }, [value, decimals, locale]);
-
-  return <span className={className}>{text}</span>;
-}
-
-function buildPreviewProject(
-  project: CmfProject,
-  variant: VariantId,
-  palette: JourneyColorwayPreview,
-  view: CmfView,
-  fold: ShoeFold,
-): CmfProject {
-  return {
-    ...project,
-    view,
-    variants: {
-      ...project.variants,
-      [variant]: applyPalettePreset(project.variants[variant], palette.id, fold),
-    },
-  };
-}
-
+const OPENINGS = [{ short: "1.00×" }, { short: "1.12×" }];
 function FoldSketch({
   trace,
   activeFeature,
@@ -163,10 +74,7 @@ function FoldSketch({
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const elements = trace.feature.sketch;
-  const activeSketchSet = useMemo(
-    () => new Set(activeFeature?.sketchIds ?? []),
-    [activeFeature],
-  );
+  const activeSketchSet = useMemo(() => new Set(activeFeature?.sketchIds ?? []), [activeFeature]);
   const hasSelection = activeSketchSet.size > 0;
 
   useGSAP(
@@ -174,7 +82,9 @@ function FoldSketch({
       const svg = svgRef.current;
       if (!svg) return;
       const strokes = Array.from(
-        svg.querySelectorAll<SVGGeometryElement>(".sketch-sheet, .sketch-fold, .sketch-valley, .sketch-window"),
+        svg.querySelectorAll<SVGGeometryElement>(
+          ".sketch-sheet, .sketch-fold, .sketch-valley, .sketch-window",
+        ),
       );
       const pins = Array.from(svg.querySelectorAll<SVGCircleElement>(".sketch-pin"));
       if (prefersReducedMotion()) {
@@ -211,6 +121,8 @@ function FoldSketch({
   );
 
   const sketchProps = (id: string) => ({
+    "aria-label":
+      FOLD_TELEMETRY[trace.fold].interactiveFeatures.find((f) => f.sketchIds.includes(id))?.label ?? id,
     "data-sketch": id,
     "data-highlighted": activeSketchSet.has(id) ? "true" : "false",
     "data-dimmed": hasSelection && !activeSketchSet.has(id) ? "true" : "false",
@@ -260,8 +172,20 @@ function FoldSketch({
             className="sketch-window sketch-interactive"
             d="M96 75 139 65 179 60 218 65 263 75 218 85 179 90 139 85Z"
           />
-          <circle {...sketchProps(elements[2])} className="sketch-pin sketch-interactive" cx="90" cy="75" r="4.6" />
-          <circle {...sketchProps(elements[3])} className="sketch-pin sketch-interactive" cx="269" cy="75" r="4.6" />
+          <circle
+            {...sketchProps(elements[2])}
+            className="sketch-pin sketch-interactive"
+            cx="90"
+            cy="75"
+            r="4.6"
+          />
+          <circle
+            {...sketchProps(elements[3])}
+            className="sketch-pin sketch-interactive"
+            cx="269"
+            cy="75"
+            r="4.6"
+          />
         </>
       )}
       {trace.fold === "miura" &&
@@ -312,7 +236,10 @@ function Footprint({ trace }: { trace: GhTrace }) {
   const clip = useId();
   const outline = [
     ...trace.rim.map(([x, , , lateral]) => [x, lateral]),
-    ...trace.rim.slice().reverse().map(([x, , medial]) => [x, medial]),
+    ...trace.rim
+      .slice()
+      .reverse()
+      .map(([x, , medial]) => [x, medial]),
   ]
     .map(([x, z]) => `${x},${z}`)
     .join(" ");
@@ -412,7 +339,9 @@ function SectionPlot({
       <div className="journey-section">
         <div className="journey-minihead">
           <span>GH SECTION · Y = −20 MM</span>
-          <span className="technical">X {x0.toFixed(1)}–{x1.toFixed(1)} mm</span>
+          <span className="technical">
+            X {x0.toFixed(1)}–{x1.toFixed(1)} mm
+          </span>
         </div>
         <svg
           viewBox={`${x0 - 9} -50 ${x1 - x0 + 18} 54`}
@@ -442,8 +371,10 @@ function SectionPlot({
   return (
     <div className="journey-section journey-window-section">
       <div className="journey-minihead">
-        <span>GH SECTION · 腰窗净高实测</span>
-        <span className="technical">X {probe.xMm} / Y {probe.yMm} mm</span>
+        <span>GH 几何 · 腰窗净高</span>
+        <span className="technical">
+          X {probe.xMm} / Y {probe.yMm} mm
+        </span>
       </div>
       <div className="journey-probe">
         <svg
@@ -496,1009 +427,973 @@ function SectionPlot({
   );
 }
 
-export function JourneyWorkbench({
+const buildSteps = ["二维母型", "折痕运动", "几何边界", "共边阵列", "鞋底分区", "分层装配", "整鞋呈现"];
+const sceneModes = [
+  ["sketch", "线框"],
+  ["solid", "素模"],
+  ["cmf", "材质"],
+] as const;
+const groups = { commuter: "通勤", selected: "轻跑", racing: "实验概念" };
+const durations = [9, 12, 24, 12, 12, 10];
+
+function Decisions({
+  flow,
   project,
-  trace,
-  bindings,
-  onFold,
-  onGeometry,
-  onStep,
-  onVariant,
-  onEdit,
+  capture,
+  editCmf,
 }: {
+  flow: Flow;
   project: CmfProject;
-  trace: GhTrace;
-  bindings: WorkbenchBindings;
-  onFold: (asset: CmfAsset) => void;
-  onGeometry: (asset: CmfAsset) => void;
-  onStep: (step: JourneyStep) => void;
-  onVariant: (variant: VariantId) => void;
-  onEdit: () => void;
+  capture: () => void;
+  editCmf: () => void;
 }) {
+  const { review: r, patch, book, variant } = flow;
+  const [panel, setPanel] = useState(0);
+  const trace = findTrace(project.asset.manifest);
+  const experiment = activeExperiment(project, book);
+  const score = weighted(r);
+  const recipe = project.variants[variant];
+  return (
+    <>
+      <h2>方案决策</h2>
+      <p>
+        {geometryTitle(project)} · {variant} / {recipe.name}
+      </p>
+      <details>
+        <summary>通勤设计目标与证据来源</summary>
+        <p>低调质感 · 折纸辨识 · 易清洁。72 人访谈提示腰窗与折槽需实样检查。</p>
+        <p>
+          {project.asset.manifest.revision} · {project.asset.manifest.sha256}
+        </p>
+        <p>{r.shield ? "覆膜候选 · 防尘耐久待验证" : "未启用覆膜候选"}</p>
+        {trace && (
+          <>
+            <p>{hypotheses[trace.fold][1]}</p>
+            <p>
+              {trace.measurement
+                ? "腰窗净高 " + trace.measurement.clearanceMm.toFixed(3) + " mm · GH 剖面"
+                : FOLD_TELEMETRY[trace.fold].primaryLever.note}
+            </p>
+            <p>实样待验证 · {hypotheses[trace.fold][2]}</p>
+          </>
+        )}
+        {experiment && (
+          <>
+            <p>
+              几何下压 {experiment.travel.toFixed(2)} mm · {experiment.load}
+            </p>
+            <p>代理估算 · {experiment.atssl?.materialId ?? "未计算"}</p>
+            <p>
+              前掌 / 后跟堆叠 {experiment.design.stack.forefoot} / {experiment.design.stack.heel} mm · 每侧{" "}
+              {experiment.design.perSide} 块
+            </p>
+          </>
+        )}
+      </details>
+      <div className="seg">
+        {["评审意见", "验证记录", "候选 " + book.candidates.length].map((name, i) => (
+          <button key={i} aria-pressed={i === panel} onClick={() => setPanel(i)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      {panel === 0 && (
+        <>
+          {(
+            [
+              ["reason", "设计理由"],
+              ["risks", "风险与取舍"],
+              ["notes", "评审意见"],
+              ["next", "下一轮验证计划"],
+            ] as const
+          ).map(([k, label]) => (
+            <label className="field" key={k}>
+              {label}
+              <textarea rows={2} value={r[k]} onChange={(e) => patch({ [k]: e.target.value })} />
+            </label>
+          ))}
+          <label className="field">
+            评审结论
+            <select value={r.outcome} onChange={(e) => patch({ outcome: e.target.value })}>
+              {decisions.map((d) => (
+                <option key={d}>{d}</option>
+              ))}
+            </select>
+          </label>
+          <details>
+            <summary>材料与实物样号</summary>
+            {project.asset.manifest.regions.map((a) => (
+              <p key={a.id}>
+                {a.label} · {recipe.assignments[a.id].materialCode || "待选材"} /{" "}
+                {recipe.assignments[a.id].sampleId || "未制样"}
+              </p>
+            ))}
+          </details>
+        </>
+      )}
+      {panel === 1 && (
+        <>
+          <p>填写样号、日期、实样记录或评审依据后手动评分。清洁、轻跑项目需对应实测。不同速度单独记录。</p>
+          <details>
+            <summary>轻跑实样 · 独立工况</summary>
+            {(["slow", "fast"] as const).map((k, i) => (
+              <label key={k} className="field">
+                {i ? "10" : "8"} km/h
+                <textarea
+                  rows={2}
+                  value={r.trials?.[k] ?? ""}
+                  placeholder="样号、日期、材料、载荷与实测结果"
+                  onChange={(e) =>
+                    patch({
+                      trials: { slow: "", fast: "", ...r.trials, [k]: e.target.value },
+                      scores: r.scores.map((n, j) => (j === 3 ? null : n)),
+                    })
+                  }
+                />
+              </label>
+            ))}
+          </details>
+          {criteria.map((c, i) => (
+            <div className="rubric" key={c}>
+              <strong>
+                {c} · {weights[i]}%
+              </strong>
+              <select
+                aria-label={c + "评分"}
+                disabled={!r.evidence[i].trim()}
+                value={r.scores[i] ?? ""}
+                onChange={(e) =>
+                  patch({ scores: r.scores.map((s, j) => (i === j ? Number(e.target.value) || null : s)) })
+                }
+              >
+                <option value="">待验证</option>
+                {[1, 2, 3, 4, 5].map((v) => (
+                  <option key={v} value={v}>
+                    {v} / 5
+                  </option>
+                ))}
+              </select>
+              <textarea
+                rows={2}
+                aria-label={c + "依据"}
+                placeholder={i === 2 ? "样号、冲洗条件、碎石与污泥残留" : "证据来源、工况、结果"}
+                value={r.evidence[i]}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  patch({
+                    evidence: r.evidence.map((s, j) => (j === i ? v : s)),
+                    scores: r.scores.map((s, j) => (j === i && !v.trim() ? null : s)),
+                  });
+                }}
+              />
+            </div>
+          ))}
+          <strong>{score === null ? "尚未完成六项验证" : "加权总分 " + score.toFixed(1) + " / 100"}</strong>
+        </>
+      )}
+      {panel === 2 && (
+        <>
+          {!book.candidates.length && <p>收藏当前方案后，可在这里对照评审结果并载入快照。</p>}
+          {book.candidates.map((c) => (
+            <div key={c.id} className="candidate">
+              {c.snapshot && (
+                <img
+                  className="candidate-img"
+                  src={c.snapshot}
+                  alt={geometryTitle(flow.library[c.sha]) + " · " + c.recipe.name}
+                />
+              )}
+              <b>
+                {geometryTitle(flow.library[c.sha])} · {c.variant}
+              </b>
+              <p>
+                {c.recipe.name} / {c.id.slice(0, 8)}
+              </p>
+              <div className="swatch-line">
+                {Object.values(c.recipe.assignments).map((a, k) => (
+                  <i key={k} style={{ background: a.color }} />
+                ))}
+              </div>
+              <p>
+                {c.review.outcome} · {weighted(c.review) ?? "待验证"}
+                <br />
+                {c.review.notes} {c.review.next}
+              </p>
+              <details>
+                <summary>依据与风险</summary>
+                <p>
+                  {c.review.reason || "尚未填写理由"} · {c.review.risks || "风险待评估"}
+                </p>
+                {criteria.map((item, i) => (
+                  <p key={item}>
+                    {item} · {c.review.scores[i] ?? "待验证"} {c.review.evidence[i]}
+                  </p>
+                ))}
+                <small>
+                  {flow.library[c.sha].asset.manifest.revision} · {c.lighting && lightingNames[c.lighting]} ·{" "}
+                  {c.sha.slice(0, 12)}
+                </small>
+              </details>
+              <button onClick={() => flow.restore(c)}>载入快照</button>{" "}
+              <button onClick={() => flow.remove(c.id)}>移除收藏</button>
+            </div>
+          ))}
+        </>
+      )}
+      <div className="decision-actions">
+        <button className="dark-action" onClick={capture}>
+          <Star size={15} /> 收藏当前版本
+        </button>
+        <button onClick={editCmf}>继续编辑 CMF</button>
+      </div>
+    </>
+  );
+}
+
+function Survey() {
+  const [detail, setDetail] = useState(0);
+  return (
+    <>
+      <h2>全天通勤，兼顾轻跑</h2>
+      <p className="intro">
+        面向日常通勤，如何用克制的色彩与清晰的折面表达科技感，同时兼顾易清洁和轻跑体验？
+      </p>
+      <div className="survey-title">
+        <strong>用户需求调研</strong>
+        <span>72 人 · 定性访谈</span>
+      </div>
+      <div className="survey-rows">
+        {survey.map(([label, n], i) => (
+          <button key={label} aria-pressed={detail === i} onClick={() => setDetail(i)}>
+            {label}
+            <b>{n}</b>
+            <span>
+              <i style={{ width: (n / 30) * 100 + "%" }} />
+            </span>
+          </button>
+        ))}
+      </div>
+      <small>按主题统计提及人数 · 可重复提及</small>
+      <p className="takeaway">{survey[detail][2]}</p>
+      <small>来源　12.03 研讨会 / 凯度调研 406–407</small>
+    </>
+  );
+}
+
+export interface ChapterPosition {
+  fraction: number;
+  filter: keyof typeof groups;
+  scroll: number;
+  overlay: boolean;
+  mode: CmfRevealStage;
+  manual: boolean;
+}
+
+export function JourneyWorkbench({
+  position,
+  project,
+  onProject,
+  bindings,
+  forms,
+  choose,
+  design,
+}: {
+  position?: { current: ChapterPosition | null };
+  project: CmfProject;
+  onProject: Dispatch<SetStateAction<CmfProject>>;
+  bindings: WorkbenchBindings;
+  forms: readonly FoldEntry[];
+  choose: (a: CmfAsset) => void;
+  design: ConnectedDesign;
+}) {
+  const { flow } = bindings;
+  const { chapter, go, variant, lighting, region, review } = flow;
   const { asset } = project;
-  const step: JourneyStep = project.journey?.step ?? "sketch";
-  const variant: VariantId = project.journey?.variant ?? "A";
-  const feature = FEATURE_LABELS[trace.fold];
-  const telemetry = FOLD_TELEMETRY[trace.fold];
-  const isWideWaterbomb = trace.fold === "waterbomb" && trace.sha256 === WIDE_WATERBOMB.manifest.sha256;
-
-  const [highlighted, setHighlighted] = useState(true);
-  const [lighting, setLighting] = useState<StudioLighting>("dark-rim");
-  const [cameraView, setCameraView] = useState<CmfView>(() => telemetry.defaultCameraView[step]);
-  const [previewPaletteId, setPreviewPaletteId] = useState<JourneyColorwayPreview["id"]>(
-    () => (variant === "B" ? "super-a-graphite" : "ocean-breeze"),
-  );
-  const [palettePage, setPalettePage] = useState<JourneyColorwayPage>("selected");
-  const [hoveredFeatureId, setHoveredFeatureId] = useState<string | null>(null);
-  const [selectedFeatureId, setSelectedFeatureId] = useState<string | null>(null);
-  const [walkthroughPlaying, setWalkthroughPlaying] = useState(false);
-  const [status, setStatus] = useState<{ asset: CmfAsset; error?: string } | null>(null);
-
-  const rootRef = useRef<HTMLElement>(null);
-  const foldGroupRef = useRef<HTMLDivElement>(null);
-  const stepRailRef = useRef<HTMLElement>(null);
-  const progressFillRef = useRef<HTMLDivElement>(null);
-  const stagePanelRef = useRef<HTMLDivElement>(null);
-  const walkthroughBarRef = useRef<HTMLDivElement>(null);
-  const heroHostRef = useRef<HTMLDivElement>(null);
-  const auditDialogRef = useRef<HTMLDialogElement>(null);
-  const viewerRef = useRef<JourneyCmfViewer | null>(null);
-  const walkthroughTlRef = useRef<gsap.core.Timeline | null>(null);
-  const pendingStepFlipRef = useRef<Flip.FlipState | null>(null);
-  const pendingFoldFlipRef = useRef<Flip.FlipState | null>(null);
-
-  const activePalette = useMemo(
-    () => JOURNEY_COLORWAY_PREVIEWS.find(item => item.id === previewPaletteId) ?? JOURNEY_COLORWAY_PREVIEWS[0],
-    [previewPaletteId],
-  );
-
-  const effectiveProject = useMemo(
-    () => buildPreviewProject(project, variant, activePalette, cameraView, trace.fold),
-    [project, variant, activePalette, cameraView, trace.fold],
-  );
-
-  const visiblePalettes = useMemo(
-    () => JOURNEY_COLORWAY_PREVIEWS.filter(item => item.page === palettePage),
-    [palettePage],
-  );
-
-  const activeFeature = useMemo(() => {
-    const id = hoveredFeatureId ?? selectedFeatureId;
-    if (!id) return null;
-    return telemetry.interactiveFeatures.find(item => item.id === id) ?? null;
-  }, [hoveredFeatureId, selectedFeatureId, telemetry]);
-
-  const displayRef = useRef({
-    effectiveProject,
-    variant,
-    highlighted,
-    step,
-    lighting,
-    cameraView,
-    activeFeature,
-  });
-  displayRef.current = {
-    effectiveProject,
-    variant,
-    highlighted,
-    step,
-    lighting,
-    cameraView,
-    activeFeature,
-  };
-
-  const error = status?.asset === asset ? status.error : undefined;
-  const ready = status?.asset === asset && !error;
-
-  const stopWalkthrough = useCallback(() => {
-    if (walkthroughTlRef.current) {
-      walkthroughTlRef.current.kill();
-      walkthroughTlRef.current = null;
-    }
-    setWalkthroughPlaying(false);
-    if (walkthroughBarRef.current) {
-      gsap.set(walkthroughBarRef.current, { scaleX: 0 });
-    }
-  }, []);
-
-  // Reset feature selection & default camera when switching fold
+  const trace = findTrace(asset.manifest);
+  const spec = trace && FOLD_TELEMETRY[trace.fold],
+    story = trace && hypotheses[trace.fold];
+  const lab = activeExperiment(project, flow.book);
+  const { feature, setFeature } = flow;
+  const [hover, setHover] = useState("");
+  const resume = useRef(position?.current);
+  const { presenting } = flow;
+  const editor = chapterTool(chapter);
+  const [playing, setPlaying] = useState(presenting);
+  const [fraction, setFraction] = useState(0);
+  const seek = useRef<number | null>(null);
+  const [manual, setManual] = useState(false);
+  const [overlay, setOverlay] = useState(resume.current?.overlay ?? false);
+  const [mode, setMode] = useState<CmfRevealStage>("cmf");
+  const [filter, setFilter] = useState<keyof typeof groups>(resume.current?.filter ?? "commuter");
+  const [status, setStatus] = useState("载入整鞋…");
+  const [showMap, setShowMap] = useState(false);
+  const host = useRef<HTMLDivElement>(null);
+  const viewer = useRef<CmfViewer | null>(null);
+  const panel = useRef<HTMLElement>(null);
+  const sheet = useMemo(() => buildSheet(design), [design]);
+  const seq = chapter === 2 ? Math.min(6, Math.round(fraction * 645000) / 100000) : 0;
+  const folding = chapter === 2 && seq < 4.85;
+  const matching = spec?.interactiveFeatures.filter((f) => f.region === region);
+  const active =
+    spec?.interactiveFeatures.find((f) => f.id === (hover || feature)) ??
+    (matching?.length === 1 ? matching[0] : null);
+  const detail = active?.label ?? asset.manifest.regions.find((r) => r.id === region)?.label;
+  const rendering = chapter === 2 && !manual ? (seq < 5.9 ? "solid" : "cmf") : mode;
+  const exploded = chapter === 2 ? Math.max(0, Math.min(1, 6 - seq)) : 0;
+  const highlight = !!active && rendering !== "cmf";
+  const current = useRef({ project, rendering, variant, lighting, active, highlight, exploded, review });
+  current.current = { project, rendering, variant, lighting, active, highlight, exploded, review };
   useEffect(() => {
-    setHoveredFeatureId(null);
-    setSelectedFeatureId(null);
-    setCameraView(FOLD_TELEMETRY[trace.fold].defaultCameraView[step]);
-  }, [trace.fold]);
-
-  // Single Unified Stealth-Dark 3D Viewer Lifecycle
-  useEffect(() => {
-    let alive = true;
-    let scene: Awaited<ReturnType<typeof loadCmfScene>> | undefined;
-    let viewer: JourneyCmfViewer | undefined;
-    setStatus(null);
-
+    setHover("");
+    let live = true;
+    setStatus("载入整鞋…");
     loadCmfScene(asset)
-      .then(group => {
-        if (!alive) {
-          disposeAssetScene(group);
+      .then((scene) => {
+        if (!live || !host.current) {
+          disposeAssetScene(scene);
           return;
         }
-        scene = group;
-        if (!heroHostRef.current) return;
-        const snap = displayRef.current;
-        viewer = createCmfViewer(
-          heroHostRef.current,
+        const s = current.current;
+        const v = createCmfViewer(
+          host.current,
           {
             kind: "preview",
-            scene: group,
+            scene,
+            variant: s.variant,
+            ranges: trace?.ranges ?? [],
             detail: false,
-            ranges: trace.ranges,
-            variant: snap.variant,
-            highlighted: snap.highlighted || Boolean(snap.activeFeature),
+            highlighted: s.highlight,
           },
-          snap.effectiveProject,
-        ) as JourneyCmfViewer;
-
-        viewer.setLighting?.(snap.lighting, { instant: true });
-        viewer.setRevealStage?.(snap.step, { instant: true });
-        viewer.setView?.(snap.cameraView, { instant: true });
-        if (snap.activeFeature) {
-          viewer.setFocusParts?.(snap.activeFeature.parts);
-        }
-
-        viewerRef.current = viewer;
-        setStatus({ asset });
+          s.project,
+        );
+        viewer.current = v;
+        v.restorePose(flow.camera.current);
+        v.setLighting(s.lighting, { instant: true });
+        v.setRevealStage(s.rendering, { instant: true });
+        v.setAssembly(s.exploded);
+        v.setDustShield(s.review.shield);
+        setStatus("");
       })
-      .catch(err => {
-        if (!alive) return;
-        viewer?.dispose();
-        viewer = undefined;
-        if (scene) disposeAssetScene(scene);
-        scene = undefined;
-        setStatus({ asset, error: err instanceof Error ? err.message : "无法载入 3D 演进模型。" });
+      .catch((err) => {
+        if (live) setStatus(String(err));
       });
-
     return () => {
-      alive = false;
-      viewerRef.current = null;
-      viewer?.dispose();
-      if (scene) disposeAssetScene(scene);
+      live = false;
+      if (viewer.current) flow.camera.current = viewer.current.capturePose();
+      viewer.current?.dispose();
+      viewer.current = null;
     };
   }, [asset, trace]);
-
-  // Sync Reveal Stage (`sketch` -> `solid` -> `cmf`) + Hero Camera Flight
   useEffect(() => {
-    const viewer = viewerRef.current;
-    if (!viewer) return;
-    viewer.setRevealStage?.(step);
-    const recommendedView = FOLD_TELEMETRY[trace.fold].defaultCameraView[step];
-    setCameraView(recommendedView);
-    viewer.setView?.(recommendedView);
-  }, [step, trace.fold]);
-
-  // Sync Studio Lighting Preset
+    viewer.current?.update(project);
+  }, [project]);
   useEffect(() => {
-    viewerRef.current?.setLighting?.(lighting);
+    viewer.current?.setLighting(lighting);
   }, [lighting]);
-
-  // Sync Project / Colorway Palette & View
   useEffect(() => {
-    viewerRef.current?.update(effectiveProject);
-  }, [effectiveProject]);
-
-  // Sync Variant, Highlight Overlay & Per-Part 3D Focus
+    viewer.current?.setRevealStage(rendering);
+  }, [rendering]);
   useEffect(() => {
-    const viewer = viewerRef.current;
-    if (!viewer) return;
-    const showHighlight = highlighted || Boolean(activeFeature);
-    viewer.setPreview(variant, showHighlight);
-    viewer.setFocusParts?.(activeFeature ? activeFeature.parts : null);
-  }, [variant, highlighted, activeFeature]);
-
-  // Cleanup walkthrough on unmount
-  useEffect(() => () => stopWalkthrough(), [stopWalkthrough]);
-
-  // GSAP Flip on 3-Stage Stepper + 2px Bottom Progress Bar (`scaleX`)
-  useGSAP(
-    () => {
-      const state = pendingStepFlipRef.current;
-      pendingStepFlipRef.current = null;
-      const stepIndex = PROGRESSION_STAGES.findIndex(item => item.id === step);
-      const progress = stepIndex <= 0 ? 0.333 : stepIndex === 1 ? 0.667 : 1;
-
-      if (progressFillRef.current) {
-        if (prefersReducedMotion()) {
-          gsap.set(progressFillRef.current, { scaleX: progress });
-        } else {
-          gsap.to(progressFillRef.current, {
-            scaleX: progress,
-            duration: DURATION_MED,
-            ease: EASE_EXPO,
-            overwrite: "auto",
-          });
-        }
-      }
-
-      if (state && !prefersReducedMotion()) {
-        const pill = stepRailRef.current?.querySelector<HTMLElement>(".journey-step-pill");
-        if (pill) {
-          Flip.from(state, {
-            targets: pill,
-            duration: DURATION_MED,
-            ease: EASE_EXPO,
-            simple: true,
-            prune: true,
-          });
-        }
-      }
-
-      if (stagePanelRef.current && !prefersReducedMotion()) {
-        gsap.fromTo(
-          stagePanelRef.current,
-          { opacity: 0, y: 6 },
-          {
-            opacity: 1,
-            y: 0,
-            duration: DURATION_FAST + 0.04,
-            ease: EASE_OUT,
-            clearProps: "transform,opacity",
-            overwrite: "auto",
-          },
-        );
-      }
-    },
-    { scope: rootRef, dependencies: [step] },
-  );
-
-  // GSAP Flip on Fold Switcher Pill
-  useGSAP(
-    () => {
-      const state = pendingFoldFlipRef.current;
-      pendingFoldFlipRef.current = null;
-      if (!state || prefersReducedMotion()) return;
-      const pill = foldGroupRef.current?.querySelector<HTMLElement>(".journey-fold-pill");
-      if (!pill) return;
-      Flip.from(state, {
-        targets: pill,
-        duration: DURATION_MED,
-        ease: EASE_EXPO,
-        simple: true,
-        prune: true,
-      });
-    },
-    { scope: rootRef, dependencies: [trace.fold] },
-  );
-
-  const selectStep = useCallback(
-    (nextStep: JourneyStep, fromWalkthrough = false) => {
-      if (!fromWalkthrough) stopWalkthrough();
-      if (nextStep === step) return;
-      if (!prefersReducedMotion()) {
-        const pill = stepRailRef.current?.querySelector<HTMLElement>(".journey-step-pill");
-        pendingStepFlipRef.current = pill ? Flip.getState(pill) : null;
-      }
-      onStep(nextStep);
-    },
-    [step, onStep, stopWalkthrough],
-  );
-
-  function handleFoldClick(nextAsset: CmfAsset, foldKey: string) {
-    stopWalkthrough();
-    if (foldKey === trace.fold) return;
-    if (!prefersReducedMotion()) {
-      const pill = foldGroupRef.current?.querySelector<HTMLElement>(".journey-fold-pill");
-      pendingFoldFlipRef.current = pill ? Flip.getState(pill) : null;
+    viewer.current?.setAssembly(exploded);
+  }, [exploded]);
+  useEffect(() => {
+    viewer.current?.setDustShield(review.shield);
+  }, [review.shield]);
+  useEffect(() => {
+    viewer.current?.setPreview(variant, highlight);
+    viewer.current?.setFocusParts(active?.parts ?? null);
+  }, [variant, highlight, active]);
+  useEffect(() => {
+    const saved = resume.current;
+    if (position) position.current = null;
+    resume.current = null;
+    setFraction(seek.current ?? saved?.fraction ?? 0);
+    seek.current = null;
+    setManual(saved?.manual ?? false);
+    setShowMap(false);
+    setMode(saved?.mode ?? (chapter === 1 ? "sketch" : chapter === 3 ? "solid" : "cmf"));
+    if (panel.current) panel.current.scrollTop = saved?.scroll ?? 0;
+  }, [chapter]);
+  useEffect(() => {
+    if (!playing) return;
+    const tick = chapter === 2 ? 40 : 100;
+    let last = performance.now();
+    const id = window.setInterval(() => {
+      const now = performance.now(),
+        elapsed = Math.min(250, now - last);
+      last = now;
+      if (!document.hidden) setFraction((f) => Math.min(1, f + elapsed / 1000 / durations[chapter]));
+    }, tick);
+    return () => clearInterval(id);
+  }, [playing, chapter]);
+  useEffect(() => {
+    if (!playing || fraction < 1) return;
+    if (chapter === 5) setPlaying(false);
+    else {
+      setFraction(0);
+      go(chapter + 1);
     }
-    onFold(nextAsset);
+  }, [fraction, playing, chapter, go]);
+  function jump(i: number) {
+    setPlaying(false);
+    if (i === chapter) setFraction(0);
+    else go(i);
   }
-
-  function handleCameraSelect(view: CmfView) {
-    setCameraView(view);
-    viewerRef.current?.setView?.(view);
+  function editChapter() {
+    if (!editor) return;
+    if (position)
+      position.current = { fraction, filter, scroll: panel.current?.scrollTop ?? 0, overlay, mode, manual };
+    bindings.stages.select(editor.id);
   }
-
-  function handlePaletteSelect(palette: JourneyColorwayPreview) {
-    setPreviewPaletteId(palette.id);
-    setPalettePage(palette.page);
-    if (palette.id === "ocean-breeze") {
-      onVariant("A");
-    } else if (palette.id === "super-a-graphite") {
-      onVariant("B");
-    }
+  function selectFocus(item: InteractiveFeatureItem) {
+    flow.pick(variant, item.region);
+    setFeature(item.id);
   }
-
-  function handleHoverSketch(sketchId: string | null) {
-    if (!sketchId) {
-      setHoveredFeatureId(null);
+  const findSketch = (id: string | null) =>
+    spec?.interactiveFeatures.find((f) => f.sketchIds.includes(id ?? ""));
+  const capture = () => {
+    if (!viewer.current) {
+      bindings.setNotice({ text: "请等整鞋载入后再收藏。" });
       return;
     }
-    const found = telemetry.interactiveFeatures.find(item => item.sketchIds.includes(sketchId));
-    setHoveredFeatureId(found?.id ?? null);
-  }
-
-  function handleSelectSketch(sketchId: string) {
-    const found = telemetry.interactiveFeatures.find(item => item.sketchIds.includes(sketchId));
-    if (!found) return;
-    setHighlighted(true);
-    setSelectedFeatureId(current => (current === found.id ? null : found.id));
-  }
-
-  function toggleWalkthrough() {
-    if (walkthroughPlaying) {
-      stopWalkthrough();
-      return;
-    }
-    stopWalkthrough();
-    setWalkthroughPlaying(true);
-    setHighlighted(true);
-
-    const tl = gsap.timeline({
-      onComplete: () => {
-        walkthroughTlRef.current = null;
-        setWalkthroughPlaying(false);
-      },
-    });
-
-    if (walkthroughBarRef.current) {
-      gsap.set(walkthroughBarRef.current, { scaleX: 0 });
-      tl.to(
-        walkthroughBarRef.current,
+    flow.pin(viewer.current.candidateImage(variant));
+  };
+  const slideText = presenting
+    ? [
+        "全天通勤，兼顾轻跑。让折面清晰、色彩克制，也便于日常清洁。",
+        story ? story[0] + " · " + story[1] : "独立装配 · " + geometryTitle(project),
+        buildSteps[Math.floor(seq)] + (folding ? " · 水雷折共边芯层原理演示" : " · 整鞋分件装配示意"),
+        trace?.measurement
+          ? "腰窗净高 4.532 → 5.076 mm · 首次触壁行程待实测"
+          : story
+            ? "待验证 · " + story[2]
+            : lab
+              ? "实验中底 · 模拟下压 " + lab.travel.toFixed(2) + " mm"
+              : "当前装配暂无对应测试",
+        variant + " · " + project.variants[variant].name + (review.shield ? " · 防尘膜待验证" : ""),
+        review.outcome + " · " + (review.next || story?.[2] || "记录实样验证计划"),
+      ][chapter]
+    : "";
+  const exportReport = () =>
+    download(
+      "SUPER-A-评审档案.json",
+      JSON.stringify(
         {
-          scaleX: 1,
-          duration: 10.2,
-          ease: "none",
+          方案: geometryTitle(project),
+          版本: asset.manifest.revision,
+          校验: asset.manifest.sha256,
+          场景: "通勤为主 · 兼顾轻跑",
+          分区: asset.manifest.regions,
+          配方: project.variants,
+          当前方案: variant,
+          部位: region,
+          项目: criteria,
+          权重: weights,
+          评审: review,
+          估算: lab ?? null,
+          候选: flow.book.candidates,
         },
-        0,
-      );
-    }
-
-    tl.call(() => selectStep("sketch", true), undefined, 0);
-    tl.call(() => selectStep("solid", true), undefined, 3.3);
-    tl.call(() => selectStep("cmf", true), undefined, 6.9);
-    tl.to({}, { duration: 3.3 }, 6.9);
-
-    walkthroughTlRef.current = tl;
-  }
-
-  function save() {
-    download("super-a-journey-" + asset.manifest.revision + ".json", writeCmfProject(project), "application/json");
-    bindings.setNotice({ text: "已保存当前部位、几何和两套配方。" });
-  }
-
-  const currentStageMeta = PROGRESSION_STAGES.find(item => item.id === step) ?? PROGRESSION_STAGES[0];
-  const currentStageIndex = PROGRESSION_STAGES.findIndex(item => item.id === step);
-  const soleRegions = asset.manifest.regions.filter(region => !isUpperRegion(region));
-  const upperRegions = asset.manifest.regions.filter(isUpperRegion);
-  const primaryLeverValue =
-    isWideWaterbomb && telemetry.primaryLever.wideValue !== undefined
-      ? telemetry.primaryLever.wideValue
-      : telemetry.primaryLever.nominalValue;
-
-  const activeDetailText = activeFeature ? `${activeFeature.code} · ${activeFeature.detail}` : feature.summary;
-
-  const previewStatus = !ready && (
-    <div className={"journey-viewport-status" + (error ? " is-error" : "")} role={error ? "alert" : "status"}>
-      {error ?? "正在载入 GH 整鞋网格…"}
-    </div>
-  );
-
+        null,
+        2,
+      ),
+      "application/json",
+    );
   return (
     <WorkbenchShell
       {...bindings}
+      onNavigate={() => setPlaying(false)}
+      onPresent={() => {
+        if (viewer.current) flow.camera.current = viewer.current.capturePose();
+      }}
       mode={null}
       edition="SUPER A · 折纸鞋履"
-      footer="SUPER A · 草图 → 实体 → CMF"
-      exports={[]}
-      onSave={save}
+      footer="设计主线"
+      onSave={flow.save}
+      exports={
+        chapter === 5
+          ? [
+              {
+                format: "csv",
+                label: "分区用料 CSV",
+                run: () =>
+                  download("SUPER-A-用料.csv", reviewCsv(project, flow.book), "text/csv;charset=utf-8"),
+              },
+              { format: "fold", label: "评审记录 JSON", run: exportReport },
+            ]
+          : []
+      }
     >
       <section
-        ref={rootRef}
-        className="journey journey-workspace"
-        aria-label="设计演进"
-        data-revision={trace.revision}
-        data-feature={trace.feature.id}
-        data-step={step}
+        onWheelCapture={() => setPlaying(false)}
+        onPointerDownCapture={(e) => {
+          if (!(e.target as Element).closest(".playbar, .slide-title")) setPlaying(false);
+        }}
+        className="studio"
+        data-night={lighting === "raking" || lighting === "dark-rim"}
       >
-        {/* ── 1. Consolidated 40px SpaceX Mission Control Strip ── */}
-        <header className="journey-mission-bar">
-          <div className="journey-mission-left">
-            <div ref={foldGroupRef} className="journey-folds" role="group" aria-label="折纸构型">
-              {FOLD_ENTRIES.map(form => {
-                const active = form.key === trace.fold;
-                return (
-                  <button
-                    type="button"
-                    key={form.key}
-                    aria-pressed={active}
-                    title={FEATURE_LABELS[form.key].english}
-                    onClick={() => handleFoldClick(form.asset, form.key)}
-                  >
-                    {active && <span className="journey-fold-pill" data-flip-id="journey-fold-pill" aria-hidden="true" />}
-                    <span className="journey-fold-label">{form.label}</span>
-                  </button>
-                );
-              })}
+        {presenting ? (
+          <header className="slide-title" aria-label="演示标题" aria-live="polite">
+            <strong>
+              0{chapter + 1}　{chapters[chapter]}
+            </strong>
+            <span title={slideText}>{slideText}</span>
+            <ThemeButton flow={flow} />
+            <button onClick={flow.exitPresentation} title="退出演示 (Esc)" aria-label="退出演示">
+              <X size={17} />
+              <span>退出演示</span>
+            </button>
+          </header>
+        ) : (
+          <div className="studio-bar">
+            <div className="seg">
+              {forms.map((f) => (
+                <button key={f.key} aria-pressed={trace?.fold === f.key} onClick={() => choose(f.asset)}>
+                  {f.label}
+                </button>
+              ))}
+              {flow.labAsset && (
+                <button aria-pressed={!!lab} onClick={() => choose(flow.labAsset!)}>
+                  实验中底
+                </button>
+              )}
             </div>
-
-            {trace.measurement && (
-              <div className="journey-opening-inline" role="group" aria-label="水雷折腰窗开度">
-                <div className="journey-opening-seg">
-                  {OPENINGS.map(({ label, short, asset: openingAsset }) => (
+            {trace?.fold === "waterbomb" && (
+              <div className="seg">
+                {[FOLD_ENTRIES[0].asset, WIDE_WATERBOMB].map((a, i) => (
+                  <button
+                    key={i}
+                    aria-pressed={a.manifest.sha256 === asset.manifest.sha256}
+                    onClick={() => choose(a)}
+                  >
+                    {OPENINGS[i].short}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="bar-spacer" />
+            {!folding && (
+              <>
+                <div className="seg">
+                  {sceneModes.map(([id, label]) => (
                     <button
-                      key={label}
-                      type="button"
-                      aria-pressed={openingAsset.manifest.sha256 === trace.sha256}
+                      key={id}
+                      aria-pressed={rendering === id}
                       onClick={() => {
-                        stopWalkthrough();
-                        onGeometry(openingAsset);
+                        setPlaying(false);
+                        setMode(id);
+                        setManual(true);
                       }}
                     >
-                      {short}
+                      {label}
                     </button>
                   ))}
                 </div>
-                <span className="journey-opening-readout technical" title="Y = −20 mm 腰窗净高">
-                  <AnimatedNumber value={trace.measurement.clearanceMm} decimals={3} />
-                  <em> mm</em>
-                </span>
-              </div>
+                <select
+                  aria-label="影棚灯光"
+                  value={lighting}
+                  onChange={(e) => flow.setLighting(e.target.value as StudioLighting)}
+                >
+                  {Object.entries(lightingNames).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </>
             )}
           </div>
-
-          <nav ref={stepRailRef} className="journey-stepper" aria-label="三阶段演进导航">
-            {PROGRESSION_STAGES.map((item, idx) => {
-              const active = step === item.id;
-              const passed = idx < currentStageIndex;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="journey-stepper-node"
-                  data-active={active}
-                  data-passed={passed}
-                  aria-pressed={active}
-                  onClick={() => selectStep(item.id)}
-                >
-                  {active && <span className="journey-step-pill" data-flip-id="journey-step-pill" aria-hidden="true" />}
-                  <span className="journey-stepper-inner">
-                    <span className="journey-stepper-num technical">{item.num}</span>
-                    <span className="journey-stepper-title">{item.title}</span>
-                  </span>
-                </button>
-              );
-            })}
-            <div className="journey-rail-track" aria-hidden="true">
-              <div ref={progressFillRef} className="journey-rail-fill" />
-            </div>
-          </nav>
-
-          <div className="journey-mission-right">
-            <button
-              type="button"
-              className={"journey-ctrl-btn" + (walkthroughPlaying ? " is-playing" : "")}
-              onClick={toggleWalkthrough}
-              aria-pressed={walkthroughPlaying}
-              title="自动演进演示"
-            >
-              {walkthroughPlaying ? <Pause size={12} /> : <Play size={12} />}
-              <span>{walkthroughPlaying ? "暂停" : "自动演示"}</span>
-            </button>
-
-            <button
-              type="button"
-              className="journey-ctrl-btn journey-highlight-btn"
-              aria-pressed={highlighted}
-              onClick={() => setHighlighted(v => !v)}
-              title="切换 3D 追踪部位高亮"
-            >
-              <span className="journey-dot" />
-              <span>部位高亮</span>
-            </button>
-          </div>
-        </header>
-
-        {/* ── 2. Strict One-Screen 2-Column Stage: Left Telemetry Column + Right 3D Hero Viewport ── */}
-        <div className="journey-stage-grid">
-          {/* LEFT: Zero-Scroll Telemetry Column */}
-          <aside className="journey-tech-panel" aria-label="同步技术演进面板">
-            {/* Top Block: Compact Bi-Directional Feature Pills */}
-            <div className="journey-feature-strip">
-              <div className="journey-strip-head">
-                <span className="journey-microhead">双向追踪部位 · TRACE</span>
-                <span className="technical journey-parts-code">{trace.feature.parts.join(" / ")}</span>
-              </div>
-              <div className="journey-feature-pills" role="group" aria-label="双向高亮折痕与3D零件">
-                {telemetry.interactiveFeatures.map(item => {
-                  const selected = selectedFeatureId === item.id;
-                  const hovered = hoveredFeatureId === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="journey-feature-pill"
-                      data-selected={selected}
-                      data-hovered={hovered}
-                      aria-pressed={selected}
-                      onMouseEnter={() => setHoveredFeatureId(item.id)}
-                      onMouseLeave={() => setHoveredFeatureId(null)}
-                      onClick={() => {
-                        setHighlighted(true);
-                        setSelectedFeatureId(curr => (curr === item.id ? null : item.id));
-                      }}
-                    >
-                      <span className="technical">{item.code}</span>
-                      <strong>{item.label}</strong>
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="journey-feature-detail" title={activeDetailText}>
-                {activeFeature ? (
-                  <>
-                    <strong className="technical">{activeFeature.code}</strong> · {activeFeature.detail}
-                  </>
-                ) : (
-                  feature.summary
+        )}
+        <div className="studio-main">
+          {!presenting && (
+            <div className="story-column">
+              <aside data-chapter={chapter} className="story" ref={panel} aria-label={chapters[chapter]}>
+                {chapter === 0 && <Survey />}
+                {chapter === 5 && (
+                  <Decisions
+                    flow={flow}
+                    project={project}
+                    capture={capture}
+                    editCmf={() => bindings.stages.select("cmf")}
+                  />
                 )}
-              </p>
-            </div>
-
-            {/* Middle Block: Stage-Adaptive Zero-Scroll Telemetry Body */}
-            <div ref={stagePanelRef} className="journey-stage-body">
-              {step === "sketch" && (
-                <div className="journey-pane journey-pane-sketch">
-                  <div className="journey-blueprint-card">
-                    <div className="journey-minihead">
-                      <span>CREASE BLUEPRINT · 折纸母型</span>
-                      <span className="journey-crease-legend">
-                        <i className="legend-m" />山
-                        <i className="legend-v" />谷
-                        <i className="legend-w" />窗
-                      </span>
-                    </div>
-                    <FoldSketch
-                      trace={trace}
-                      activeFeature={activeFeature}
-                      step={step}
-                      onHoverSketch={handleHoverSketch}
-                      onSelectSketch={handleSelectSketch}
-                    />
-                  </div>
-
-                  <div className="journey-footprint-card">
-                    <div className="journey-minihead">
-                      <span>FOOTPRINT · 280 MM 定位</span>
-                      <span className="technical">{telemetry.foldRegionLabel}</span>
-                    </div>
-                    <Footprint trace={trace} />
-                  </div>
-                </div>
-              )}
-
-              {step === "solid" && (
-                <div className="journey-pane journey-pane-solid">
-                  <SectionPlot trace={trace} activeFeature={activeFeature} />
-
-                  <div className="journey-lever-card">
-                    <div className="journey-lever-top">
-                      <span className="journey-microhead">GH SLIDER 2 · {telemetry.primaryLever.label}</span>
-                      <span className="journey-lever-num technical">
-                        <AnimatedNumber
-                          value={primaryLeverValue}
-                          decimals={telemetry.primaryLever.decimals}
-                        />
-                        <em>{telemetry.primaryLever.unit}</em>
-                      </span>
-                    </div>
-                    <div className="journey-lever-bottom">
-                      <span className="journey-lever-note" title={telemetry.primaryLever.note}>
-                        {telemetry.primaryLever.note}
-                      </span>
-                      <span className="technical journey-lever-range">{telemetry.primaryLever.rangeLabel}</span>
-                    </div>
-                  </div>
-
-                  <div className="journey-kpi-grid" aria-label="GH 上游工程指标">
-                    <div className="journey-kpi">
-                      <span className="journey-kpi-label">贯通孔 · OPENINGS</span>
-                      <strong className="technical">
-                        <AnimatedNumber value={telemetry.throughOpenings} decimals={0} />
-                      </strong>
-                      <small title={telemetry.openingSummary}>{telemetry.openingSummary}</small>
-                    </div>
-                    <div className="journey-kpi">
-                      <span className="journey-kpi-label">封闭 BREP · SOLIDS</span>
-                      <strong className="technical">
-                        <AnimatedNumber value={telemetry.closedBreps} decimals={0} />
-                      </strong>
-                      <small>{telemetry.sectionCurves} 条剖面曲线</small>
-                    </div>
-                    <div className="journey-kpi">
-                      <span className="journey-kpi-label">贴合探针 · PROBES</span>
-                      <strong className="technical">
-                        <AnimatedNumber value={telemetry.seatingProbes} decimals={0} />
-                      </strong>
-                      <small className="technical">MAX GAP {telemetry.maxProbeGapMm}</small>
-                    </div>
-                    <div className="journey-kpi">
-                      <span className="journey-kpi-label">核心折面 · FACES</span>
-                      <strong className="technical">
-                        <AnimatedNumber value={telemetry.foldFaces} decimals={0} locale />
-                      </strong>
-                      <small>{telemetry.foldRegionLabel}</small>
-                    </div>
-                  </div>
-
-                  <p className="journey-eng-note" title={telemetry.testFocus}>
-                    <strong className="technical">TEST</strong>
-                    <span>{telemetry.testFocus}</span>
-                  </p>
-                </div>
-              )}
-
-              {step === "cmf" && (
-                <div className="journey-pane journey-pane-cmf">
-                  <div className="journey-palette-section">
-                    <div className="journey-minihead">
-                      <span>
-                        <Palette size={11} /> COLORWAY · 12 套汇报 CMF
-                      </span>
-                      <div
-                        role="group"
-                        aria-label="切换汇报入选与官方竞速配色页"
-                        style={{
-                          display: "inline-flex",
-                          gap: "2px",
-                          padding: "1px",
-                          background: "#000000",
-                          border: "1px solid var(--border-hairline)",
-                          borderRadius: "2px",
-                        }}
-                      >
-                        {(
-                          [
-                            { id: "selected", label: "☑ 入选" },
-                            { id: "studio", label: "官方·竞速" },
-                          ] as const
-                        ).map(tab => {
-                          const active = palettePage === tab.id;
-                          return (
-                            <button
-                              key={tab.id}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => setPalettePage(tab.id)}
-                              style={{
-                                height: "16px",
-                                padding: "0 5px",
-                                border: 0,
-                                borderRadius: "1px",
-                                background: active ? "var(--accent-white)" : "transparent",
-                                color: active ? "#000000" : "var(--ink-muted)",
-                                fontSize: "9.5px",
-                                fontWeight: active ? 700 : 600,
-                                letterSpacing: "0.02em",
-                                lineHeight: 1,
-                              }}
-                            >
-                              {tab.label}
-                            </button>
-                          );
-                        })}
+                {(chapter === 1 || chapter === 3) && trace && spec && story && (
+                  <>
+                    <h2>{chapter === 1 ? story[0] : spec.foldRegionLabel}</h2>
+                    <p className="intro">{story[1]}</p>
+                    {chapter === 1 && (
+                      <div className="choice-reason">
+                        <strong>
+                          {trace.fold === "yoshimura"
+                            ? "通勤主选"
+                            : trace.fold === "waterbomb"
+                              ? "结构推导样例"
+                              : "轻跑对照"}
+                        </strong>
+                        {trace.fold === "yoshimura"
+                          ? "封闭菱形壁让折面连续，先评审侧面秩序与上下协调。"
+                          : trace.fold === "waterbomb"
+                            ? "两档腰窗可直接对照，为后跟压缩试验选样。"
+                            : "跟踪前掌三段斜折带，比较过渡和斜槽积泥风险。"}
                       </div>
-                    </div>
-                    <div className="journey-palette-grid" role="group" aria-label="整鞋配色快速预览">
-                      {visiblePalettes.map(item => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className="journey-palette-chip"
-                          aria-pressed={previewPaletteId === item.id}
-                          title={item.subtitle}
-                          onClick={() => handlePaletteSelect(item)}
-                        >
-                          <span className="journey-swatches" aria-hidden="true">
-                            {item.swatches.map((hex, i) => (
-                              <i key={hex + i} style={{ background: hex }} />
-                            ))}
-                          </span>
-                          <strong className="journey-palette-name">{item.label}</strong>
+                    )}
+                    {chapter === 1 ? (
+                      <>
+                        <div className="diagram">
+                          <FoldSketch
+                            trace={trace}
+                            step="sketch"
+                            activeFeature={active}
+                            onSelectSketch={(id) => {
+                              const f = findSketch(id);
+                              if (f) selectFocus(f);
+                            }}
+                            onHoverSketch={(id) => setHover(findSketch(id)?.id ?? "")}
+                          />
+                        </div>
+                        <small>母型示意　橙线为山折 · 蓝线为谷折</small>
+                      </>
+                    ) : (
+                      <div className="diagram">
+                        <SectionPlot trace={trace} activeFeature={active} />
+                      </div>
+                    )}
+                    <div className="features">
+                      {spec.interactiveFeatures.map((f) => (
+                        <button key={f.id} aria-pressed={active?.id === f.id} onClick={() => selectFocus(f)}>
+                          {f.label}
                         </button>
                       ))}
                     </div>
-                  </div>
-
-                  <div className="journey-regions-card">
-                    <div className="journey-minihead">
-                      <span>
-                        <Layers3 size={11} /> 13-REGION CMF TRACE
-                      </span>
-                      <span className="technical">
-                        {soleRegions.length} SOLE + {upperRegions.length} UPPER
-                      </span>
-                    </div>
-
-                    <div className="journey-region-group">
-                      <span className="journey-region-group-title technical">SOLE · GH TAGS 0–5</span>
-                      <div className="journey-region-badges">
-                        {soleRegions.map(reg => {
-                          const color = effectiveProject.variants[variant].assignments[reg.id]?.color ?? "#64748b";
-                          const isTracked =
-                            reg.id === trace.feature.editorRegion ||
-                            activeFeature?.region === reg.id;
-                          const displayLabel = foldDynamicRegionLabel(trace.fold, reg.id, reg.label);
-                          return (
-                            <span
-                              key={reg.id}
-                              className="journey-region-badge"
-                              data-tracked={isTracked}
-                              title={`${reg.id} (${reg.faceCount ?? "-"} faces)`}
-                            >
-                              <i style={{ background: color }} />
-                              <span>{displayLabel}</span>
-                              {reg.faceCount && <em className="technical">{reg.faceCount}</em>}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="journey-region-group">
-                      <span className="journey-region-group-title technical">
-                        UPPER · {SHOE_ENVELOPE.upperRevision}
-                      </span>
-                      <div className="journey-region-badges">
-                        {upperRegions.map(reg => {
-                          const color = effectiveProject.variants[variant].assignments[reg.id]?.color ?? "#64748b";
-                          return (
-                            <span key={reg.id} className="journey-region-badge">
-                              <i style={{ background: color }} />
-                              <span>{reg.label}</span>
-                            </span>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {telemetry.closedDiamondNote && (
-                      <p className="journey-yoshimura-note" title={telemetry.closedDiamondNote}>
-                        {telemetry.closedDiamondNote}
-                      </p>
+                    {(chapter === 1 || active) && (
+                      <p>{active?.detail ?? FEATURE_LABELS[trace.fold].summary}</p>
                     )}
-                  </div>
+                    {chapter === 1 ? (
+                      <>
+                        <div className="diagram">
+                          <Footprint trace={trace} />
+                        </div>
+                        <p>{story[3]}</p>
+                      </>
+                    ) : (
+                      <>
+                        <h3>几何结果 · GH</h3>
+                        {trace.measurement ? (
+                          <>
+                            <strong className="figure">{trace.measurement.clearanceMm.toFixed(3)} mm</strong>
+                            <p>1.00× → 1.12×　同一测点增加 0.544 mm，首次触壁的变化仍需试验。</p>
+                          </>
+                        ) : (
+                          <p>
+                            {spec.primaryLever.label} {spec.primaryLever.nominalValue}
+                            {spec.primaryLever.unit} · {spec.openingSummary}
+                          </p>
+                        )}
+                        <h3>实样待验证</h3>
+                        <p>
+                          {story[2]}
+                          {story[3]}
+                        </p>
+                      </>
+                    )}
+                    <details>
+                      <summary>工程详情与几何校验</summary>
+                      <p>
+                        {trace.revision} · {spec.closedBreps} 个闭合实体 · {spec.seatingProbes} 个探针 ·{" "}
+                        {spec.foldFaces} 个折面
+                      </p>
+                      <p>
+                        GH {trace.feature.parts.join(" / ")}
+                        <br />
+                        整鞋 SHA-256　{trace.sha256}
+                        <br />
+                        鞋底 SHA-256　{trace.soleSha256}
+                        <br />
+                        GH SHA-256　{trace.sourceSha256}
+                      </p>
+                      {trace.ranges.map((r, i) => (
+                        <small key={i}>
+                          {Object.values(r).join(" · ")}
+                          <br />
+                        </small>
+                      ))}
+                    </details>
+                  </>
+                )}
+                {(chapter === 1 || chapter === 3) && !trace && (
+                  <>
+                    <h2>独立装配</h2>
+                    <p>{geometryTitle(project)}</p>
+                    <p>
+                      {asset.manifest.revision} · {asset.manifest.regions.length} 个分区
+                    </p>
+                    {lab && (
+                      <>
+                        <h3>几何工况</h3>
+                        <p>
+                          {lab.load} · 实际下压 {lab.travel.toFixed(2)} mm
+                        </p>
+                        <h3>代理模型估算</h3>
+                        <p>
+                          {lab.atssl
+                            ? lab.atssl.materialId + " · 回弹 " + lab.atssl.energyReturnPct + "%"
+                            : "无对应估算"}
+                        </p>
+                      </>
+                    )}
+                    <p>该模型独立于三款 GH 底型。请选择上方构型查看对应的设计推导。</p>
+                  </>
+                )}
+                {chapter === 2 && (
+                  <>
+                    <h2>{buildSteps[Math.floor(seq)]}</h2>
+                    <p>
+                      {seq < 4.85
+                        ? "水雷折共边芯层 · 独立原理演示。使用当前折角、节距与分区计算。"
+                        : "当前整鞋的分件装配示意。芯层与整鞋拓扑不同，未直接转换。"}
+                    </p>
+                    <div className="build-list">
+                      {buildSteps.map((name, i) => (
+                        <button
+                          key={i}
+                          aria-pressed={Math.floor(seq) === i}
+                          onClick={() => {
+                            setPlaying(false);
+                            setManual(false);
+                            setFraction(i / 6.45);
+                          }}
+                        >
+                          {name}
+                        </button>
+                      ))}
+                    </div>
+                    <p>
+                      参考折角 {design.angle}° / 上限 {connectedMaxAngle(design).toFixed(1)}°<br />
+                      芯层高度 {sheet.initialHeight.toFixed(2)} mm · 理想薄面
+                    </p>
+                    {folding && (
+                      <button aria-pressed={overlay} onClick={() => setOverlay(!overlay)}>
+                        叠加装配位置
+                      </button>
+                    )}
+                  </>
+                )}
+                {chapter === 4 && (
+                  <>
+                    <h2>材质与配色</h2>
+                    <p>
+                      当前编辑 {variant} · {project.variants[variant].name}
+                    </p>
+                    <div className="seg">
+                      {(["A", "B"] as const).map((v) => (
+                        <button key={v} aria-pressed={variant === v} onClick={() => flow.pick(v, region)}>
+                          方案 {v}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="features">
+                      {Object.entries(groups).map(([id, label]) => (
+                        <button
+                          key={id}
+                          aria-pressed={filter === id}
+                          onClick={() => setFilter(id as keyof typeof groups)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    {CMF_PALETTE_PRESETS.filter((p) => p.category === filter).map((p) => (
+                      <button
+                        key={p.id}
+                        className="swatch-row"
+                        aria-pressed={project.variants[variant].name === p.name}
+                        onClick={() => {
+                          flow.patch({ shield: !!trace && p.recommendedDustShield });
+                          onProject((prev) => ({
+                            ...prev,
+                            variants: {
+                              ...prev.variants,
+                              [variant]: applyPalettePreset(prev.variants[variant], p.id, trace?.fold),
+                            },
+                          }));
+                        }}
+                      >
+                        <span className="swatch-line">
+                          {p.swatches.map((c, j) => (
+                            <i key={j} style={{ background: c }} />
+                          ))}
+                        </span>
+                        {p.shortName}
+                      </button>
+                    ))}
+                    <h3>追踪分区</h3>
+                    <select
+                      aria-label="追踪分区"
+                      value={region}
+                      onChange={(e) => {
+                        flow.pick(variant, e.target.value);
+                        setFeature("");
+                      }}
+                    >
+                      {asset.manifest.regions.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.label}
+                        </option>
+                      ))}
+                    </select>
+                    <p>{story?.[3] ?? "以实际装配版本为准。"}</p>
+                    <button onClick={capture}>收藏 {variant}</button>
+                  </>
+                )}
+              </aside>
+              {editor && (
+                <div className="stage-editor">
+                  <button className="dark-action" title={editor.hint} onClick={editChapter}>
+                    <PencilLine size={16} /> {editor.label} <ArrowRight size={16} />
+                  </button>
                 </div>
               )}
             </div>
-
-            {/* Bottom Block: Sleek 1-Row SpaceX Progression CTA Strip */}
-            <div className="journey-cta-strip" aria-label="工作台快速跳转">
-              <button
-                type="button"
-                className="journey-cta-sec"
-                onClick={() => bindings.stages.select("crease")}
-              >
-                <span>草图</span>
-                <ChevronRight size={12} />
-              </button>
-              <button
-                type="button"
-                className="journey-cta-sec"
-                onClick={() => bindings.stages.select("solid")}
-              >
-                <span>实体</span>
-                <ChevronRight size={12} />
-              </button>
-              <button
-                type="button"
-                className="journey-cta-primary"
-                disabled={!ready}
-                onClick={onEdit}
-              >
-                <span>进入 CMF 评审</span>
-                <ArrowRight size={13} />
-              </button>
-            </div>
-          </aside>
-
-          {/* RIGHT: Stealth Black Full-Height 3D Hero Viewport */}
-          <div className="journey-hero-stage" aria-busy={!ready && !error} data-lighting={lighting}>
-            <div className="journey-hero-canvas" ref={heroHostRef} />
-
-            {/* Top-Left Stage Telemetry HUD */}
-            <div className="journey-hud-tl">
-              <span className="journey-hud-pill technical" data-step={step}>
-                <i className="journey-hud-indicator" aria-hidden="true" />
-                {currentStageMeta.hudTag}
-              </span>
-              <span className="journey-hud-sub technical">
-                {FEATURE_LABELS[trace.fold].english.toUpperCase()} · {telemetry.foldRegionLabel}
-                {activeFeature ? ` · ${activeFeature.code}` : ""}
-              </span>
-            </div>
-
-            {/* Top-Right Camera & Lighting Micro-Bar */}
-            <div className="journey-hud-tr">
-              <div className="journey-hud-group" role="group" aria-label="3D 视角预设">
-                <Eye size={12} className="journey-hud-icon" />
-                {CAMERA_PRESETS.map(preset => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    aria-pressed={cameraView === preset.id}
-                    onClick={() => handleCameraSelect(preset.id)}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="journey-hud-group" role="group" aria-label="影棚灯光预设">
-                <Sun size={12} className="journey-hud-icon" />
-                {LIGHTING_PRESETS.map(preset => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    aria-pressed={lighting === preset.id}
-                    onClick={() => setLighting(preset.id)}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                className="journey-hud-iconbtn"
-                title="重置视角"
-                aria-label="重置视角"
-                onClick={() => {
-                  const fallback = telemetry.defaultCameraView[step];
-                  setCameraView(fallback);
-                  if (viewerRef.current?.setView) {
-                    viewerRef.current.setView(fallback);
-                  } else {
-                    viewerRef.current?.resetView();
-                  }
-                }}
-              >
-                <RotateCcw size={13} />
-              </button>
-            </div>
-
-            {/* Bottom-Left Envelope Spec & GH Audit Modal Trigger */}
-            <div className="journey-hud-bl">
-              <div className="journey-hud-bl-row">
-                <div className="journey-envelope-badge technical">
-                  <Box size={12} />
-                  <span>
-                    {SHOE_ENVELOPE.lengthMm.toFixed(1)} × {SHOE_ENVELOPE.widthMm.toFixed(1)} ×{" "}
-                    {SHOE_ENVELOPE.heightMm.toFixed(1)} mm
-                  </span>
-                  <em>/</em>
-                  <span>{variantTitle(effectiveProject, variant)}</span>
+          )}
+          <div className="stage-view">
+            <div
+              className="studio-canvas"
+              ref={host}
+              style={{ visibility: folding ? "hidden" : "visible" }}
+            />
+            {folding ? (
+              <SheetStudy sheet={sheet} progress={seq} overlay={overlay} />
+            ) : (
+              <>
+                <div className="model-caption">
+                  {geometryTitle(project)} <em>/</em> {detail}
                 </div>
-                <button
-                  type="button"
-                  className="journey-audit-trigger technical"
-                  title="查看 GH 部位映射与 SHA-256 校验"
-                  onClick={() => auditDialogRef.current?.showModal()}
-                >
-                  <Database size={11} />
-                  <span>GH 校验</span>
-                </button>
-              </div>
-              <div className="journey-walkthrough-track" data-visible={walkthroughPlaying} aria-hidden="true">
-                <div ref={walkthroughBarRef} className="journey-walkthrough-fill" />
-              </div>
-            </div>
-
-            {/* Bottom-Right Quick Stage Stepper */}
-            <div className="journey-hud-br">
-              <button
-                type="button"
-                className="journey-step-nav"
-                disabled={currentStageIndex <= 0}
-                onClick={() => {
-                  if (currentStageIndex > 0) selectStep(PROGRESSION_STAGES[currentStageIndex - 1].id);
-                }}
-              >
-                <ArrowLeft size={12} />
-                <span>上一步</span>
-              </button>
-              <button
-                type="button"
-                className="journey-step-nav is-next"
-                onClick={() => {
-                  if (currentStageIndex < PROGRESSION_STAGES.length - 1) {
-                    selectStep(PROGRESSION_STAGES[currentStageIndex + 1].id);
-                  } else {
-                    onEdit();
-                  }
-                }}
-              >
-                <span>{currentStageIndex < PROGRESSION_STAGES.length - 1 ? "下一步" : "进入 CMF"}</span>
-                <ArrowRight size={12} />
-              </button>
-            </div>
-
-            {previewStatus}
+                {status && (
+                  <div className="stage-msg" role="status">
+                    {status}
+                  </div>
+                )}
+                {!presenting && (
+                  <>
+                    <div className="view-tools">
+                      <button aria-label="重置视角" onClick={() => viewer.current?.resetView()}>
+                        <RotateCcw size={16} />
+                      </button>
+                      {trace && (
+                        <button
+                          aria-label="局部剖面"
+                          aria-pressed={showMap}
+                          onClick={() => setShowMap(!showMap)}
+                        >
+                          <Box size={18} />
+                        </button>
+                      )}
+                    </div>
+                    {trace && showMap && (
+                      <div className="float-section diagram">
+                        <SectionPlot trace={trace} activeFeature={active} />
+                      </div>
+                    )}
+                    <div className="camera-strip">
+                      {CMF_VIEWS.map((v) => (
+                        <button
+                          key={v.id}
+                          aria-pressed={v.id === project.view}
+                          onClick={() =>
+                            v.id === project.view
+                              ? viewer.current?.setView(v.id)
+                              : onProject((prev) => ({ ...prev, view: v.id }))
+                          }
+                        >
+                          {v.label}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </>
+            )}
           </div>
         </div>
-
-        {/* ── On-Demand GH Source & GLB Triangle Mapping Audit Modal (0px layout footprint) ── */}
-        <dialog
-          ref={auditDialogRef}
-          className="journey-audit-dialog"
-          aria-labelledby="journey-audit-title"
-          onClick={event => {
-            if (event.target === event.currentTarget) auditDialogRef.current?.close();
-          }}
-        >
-          <div className="journey-audit-frame">
-            <header className="journey-audit-header">
+        <div className="playbar">
+          <button
+            className="dark-action"
+            autoFocus={presenting}
+            aria-label={presenting ? (playing ? "暂停演示" : "播放演示") : playing ? "暂停主线" : "播放主线"}
+            title={playing ? "暂停" : "从当前位置连续播放"}
+            onClick={() => {
+              if (fraction === 1 && chapter === 5) {
+                setFraction(0);
+                go(0);
+              }
+              setManual(false);
+              setPlaying(!playing);
+            }}
+          >
+            {playing ? <Pause size={17} /> : <Play size={17} />}
+          </button>
+          <button
+            aria-label="上一步"
+            disabled={!chapter && fraction === 0}
+            onClick={() => {
+              if (chapter === 2 && seq > 0) {
+                setPlaying(false);
+                setManual(false);
+                setFraction(Math.max(0, Math.ceil(seq) - 1) / 6.45);
+              } else jump(Math.max(0, chapter - 1));
+            }}
+          >
+            <ChevronLeft size={18} />
+          </button>
+          {!presenting && (
+            <span className="progress-label">
+              {chapter === 2 ? buildSteps[Math.floor(seq)] : chapters[chapter]}
+              <small>0{chapter + 1} / 06</small>
+            </span>
+          )}
+          <div className="track">
+            <input
+              aria-label={presenting ? "演示进度" : "主线进度"}
+              type="range"
+              value={chapter + fraction}
+              min="0"
+              max="6"
+              step=".001"
+              onChange={(e) => {
+                setPlaying(false);
+                const pos = +e.target.value,
+                  i = Math.min(5, Math.floor(pos));
+                setManual(false);
+                if (chapter !== i) {
+                  seek.current = pos - i;
+                  go(i);
+                } else setFraction(pos - i);
+              }}
+            />
+            {presenting && (
               <div>
-                <h3 id="journey-audit-title" className="technical">GH TRACEABILITY AUDIT · {trace.soleRevision}</h3>
-                <span className="technical">{asset.manifest.source.file}</span>
+                {chapters.map((label, i) => (
+                  <button key={label} aria-pressed={chapter === i} onClick={() => jump(i)}>
+                    {label}
+                  </button>
+                ))}
               </div>
-              <button
-                type="button"
-                className="button icon-button"
-                aria-label="关闭校验详情"
-                onClick={() => auditDialogRef.current?.close()}
-              >
-                <X size={14} />
-              </button>
-            </header>
-            <div className="journey-audit-body">
-              <dl>
-                <div>
-                  <dt>GH 定义</dt>
-                  <dd className="technical">{asset.manifest.source.file}</dd>
-                </div>
-                <div>
-                  <dt>GH SHA-256</dt>
-                  <dd className="technical">{trace.sourceSha256}</dd>
-                </div>
-                <div>
-                  <dt>鞋底 GLB SHA-256</dt>
-                  <dd className="technical">{trace.soleSha256}</dd>
-                </div>
-                <div>
-                  <dt>整鞋 GLB SHA-256</dt>
-                  <dd className="technical">{trace.sha256}</dd>
-                </div>
-                <div>
-                  <dt>折痕元素</dt>
-                  <dd className="technical">{trace.feature.sketch.join(" / ")}</dd>
-                </div>
-              </dl>
-              <table>
-                <thead>
-                  <tr>
-                    <th>GH 零件</th>
-                    <th>CMF 分区</th>
-                    <th>GLB 节点内三角面</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {trace.ranges.map(range => (
-                    <tr key={range.node + "/" + range.part}>
-                      <td className="technical">{range.part}</td>
-                      <td>
-                        {foldDynamicRegionLabel(
-                          trace.fold,
-                          range.region,
-                          asset.manifest.regions.find(r => r.id === range.region)?.label ?? range.region,
-                        )}
-                      </td>
-                      <td className="technical">
-                        {range.start}–{range.start + range.count - 1} ({range.count})
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            )}
           </div>
-        </dialog>
+          <button
+            className="dark-action"
+            onClick={() => {
+              if (chapter === 5) presenting ? flow.exitPresentation() : flow.save();
+              else if (chapter === 2 && seq < 6) {
+                setPlaying(false);
+                setManual(false);
+                setFraction((Math.floor(seq) + 1) / 6.45);
+              } else jump(chapter + 1);
+            }}
+          >
+            {chapter === 5 ? (presenting ? "结束演示" : "保存档案") : "下一步"}
+            <ChevronRight size={16} />
+          </button>
+        </div>
       </section>
     </WorkbenchShell>
   );

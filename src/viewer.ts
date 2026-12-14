@@ -41,6 +41,7 @@ export interface RenderSolid {
   parts: SolidPart[];
   presentation: SolidPresentation;
   cut?: { y:number; side:BlockSide };
+  restParts?: SolidPart[];
   trace: Point3[];
   point: Point3 | null;
   direction?: {from:Point3;to:Point3};
@@ -545,6 +546,12 @@ export function createViewer(host: HTMLDivElement, onPick: (id: string, open: bo
   const forceVecOrigin = new THREE.Vector3();
   const forceVecDir = new THREE.Vector3();
 
+  const restOutline=new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({
+    color:0xffad42,depthTest:false,depthWrite:false,transparent:true,opacity:0.86,
+  }));
+  restOutline.renderOrder=20;
+  scene.add(restOutline);
+  let previousRest:SolidPart[]|undefined, previousCutY:number|undefined;
   scene.add(trace, marker, directionArrow, gapGroup, forceGroup);
 
   const lowerFixture = new THREE.Mesh(platen.geometry, platen.material);
@@ -711,6 +718,21 @@ export function createViewer(host: HTMLDivElement, onPick: (id: string, open: bo
       cap.geometry.setIndex(cut.faces.flatMap(face=>[...face]));
       cap.geometry.computeVertexNormals();
     }
+    restOutline.visible=!!section && !!solid?.restParts;
+    if(section && solid?.restParts && (previousRest!==solid.restParts || previousCutY!==section.y)){
+      const segments:Point3[]=[];
+      for(const part of solid.restParts){
+        const {points,faces}=sectionMesh(part,section.y);
+        const edges=new Map<string,[number,number]>();
+        for(const face of faces)for(let i=0;i<3;i++){
+          const a=face[i], b=face[(i+1)%3], id=Math.min(a,b)+"/"+Math.max(a,b);
+          if(!edges.delete(id))edges.set(id,[a,b]);
+        }
+        for(const [a,b] of edges.values())segments.push(points[a],points[b]);
+      }
+      positions(restOutline.geometry,segments);
+    }
+    previousRest=solid?.restParts;previousCutY=section?.y;
     trace.visible=Boolean(solid?.trace.length);
     if (trace.visible) positions(trace.geometry,solid!.trace);
     marker.visible=Boolean(solid?.point);

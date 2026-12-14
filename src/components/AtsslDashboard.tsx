@@ -39,6 +39,7 @@ export interface AtsslDashboardProps {
   panelThicknessMm?: number;
   hasDustShield?: boolean;
   currentTravelMm?: number;
+  onTravel?: (mm:number)=>void;
   blocks?: readonly AtsslBlockRef[];
   materialId?: MidsoleMaterialId;
   onMaterialChange?: (materialId: MidsoleMaterialId) => void;
@@ -83,7 +84,7 @@ const S = {
     maxHeight: "100%",
     overflow: "hidden",
     background: "var(--bg-surface, #07080A)",
-    border: "1px solid var(--border-hairline, rgba(255,255,255,0.11))",
+    border: "1px solid var(--border-hairline, var(--border-hairline))",
     borderRadius: 2,
     padding: "7px 8px",
     color: "var(--ink-primary, #FFFFFF)",
@@ -105,15 +106,15 @@ const S = {
     fontWeight: 700,
     letterSpacing: "0.1em",
     textTransform: "uppercase",
-    color: "#FFFFFF",
+    color: "var(--ink-primary)",
     whiteSpace: "nowrap",
   } satisfies CSSProperties,
   disclaimer: {
     fontSize: 9.5,
     color: "var(--ink-muted, #7B8494)",
     fontFamily: "var(--font-mono, monospace)",
-    border: "1px solid rgba(255,255,255,0.1)",
-    background: "#040507",
+    border: "1px solid var(--border-hairline)",
+    background: "var(--bg-panel-deep)",
     borderRadius: 2,
     padding: "1px 5px",
     whiteSpace: "nowrap",
@@ -148,9 +149,9 @@ const S = {
     fontSize: 10.5,
     fontFamily: "var(--font-sans, sans-serif)",
     fontWeight: 600,
-    color: "#FFFFFF",
-    background: "#040507",
-    border: "1px solid rgba(255,255,255,0.16)",
+    color: "var(--ink-primary)",
+    background: "var(--bg-panel-deep)",
+    border: "1px solid var(--border-hairline)",
     borderRadius: 2,
     outline: "none",
   } satisfies CSSProperties,
@@ -158,7 +159,7 @@ const S = {
     fontSize: 9,
     fontFamily: "var(--font-mono, monospace)",
     fontWeight: 700,
-    color: "#38BDF8",
+    color: "var(--accent-telemetry)",
     background: "rgba(56,189,248,0.12)",
     border: "1px solid rgba(56,189,248,0.35)",
     borderRadius: 2,
@@ -171,8 +172,8 @@ const S = {
     gap: 4,
   } satisfies CSSProperties,
   kpiCard: {
-    background: "#040507",
-    border: "1px solid rgba(255,255,255,0.11)",
+    background: "var(--bg-panel-deep)",
+    border: "1px solid var(--border-hairline)",
     borderRadius: 2,
     padding: "3px 5px 4px",
     display: "flex",
@@ -200,7 +201,7 @@ const S = {
   kpiVal: {
     fontSize: 13,
     fontWeight: 700,
-    color: "#FFFFFF",
+    color: "var(--ink-primary)",
     letterSpacing: "-0.02em",
   } satisfies CSSProperties,
   kpiUnit: {
@@ -211,25 +212,25 @@ const S = {
     width: "100%",
     height: 3,
     borderRadius: 1,
-    background: "rgba(255,255,255,0.09)",
+    background: "var(--border-hairline)",
     overflow: "hidden",
     marginTop: 1,
   } satisfies CSSProperties,
   verdictBadge: (tone: VerdictTone, solidCyan = false): CSSProperties => {
     const colorMap: Record<VerdictTone, { fg: string; bg: string; bd: string }> = {
-      teal: { fg: "#2DD4BF", bg: "rgba(45,212,191,0.13)", bd: "rgba(45,212,191,0.38)" },
-      cyan: { fg: "#38BDF8", bg: "rgba(56,189,248,0.14)", bd: "rgba(56,189,248,0.42)" },
-      emerald: { fg: "#10B981", bg: "rgba(16,185,129,0.14)", bd: "rgba(16,185,129,0.42)" },
-      amber: { fg: "#F59E0B", bg: "rgba(245,158,11,0.13)", bd: "rgba(245,158,11,0.38)" },
-      muted: { fg: "#94A3B8", bg: "rgba(148,163,184,0.11)", bd: "rgba(148,163,184,0.28)" },
+      teal: { fg: "var(--accent-teal)", bg: "rgba(45,212,191,0.13)", bd: "rgba(45,212,191,0.38)" },
+      cyan: { fg: "var(--accent-telemetry)", bg: "rgba(56,189,248,0.14)", bd: "rgba(56,189,248,0.42)" },
+      emerald: { fg: "var(--accent-teal)", bg: "rgba(16,185,129,0.14)", bd: "rgba(16,185,129,0.42)" },
+      amber: { fg: "var(--accent-amber)", bg: "rgba(245,158,11,0.13)", bd: "rgba(245,158,11,0.38)" },
+      muted: { fg: "var(--ink-muted)", bg: "rgba(148,163,184,0.11)", bd: "rgba(148,163,184,0.28)" },
     };
     if (solidCyan) {
       return {
         fontSize: 8,
         fontWeight: 700,
-        color: "#000000",
-        background: "#38BDF8",
-        border: "1px solid #38BDF8",
+        color: "var(--bg-canvas)",
+        background: "var(--accent-telemetry)",
+        border: "1px solid var(--accent-telemetry)",
         borderRadius: 2,
         padding: "0 3px",
         lineHeight: "12px",
@@ -252,8 +253,8 @@ const S = {
     };
   },
   chartBox: {
-    background: "#040507",
-    border: "1px solid rgba(255,255,255,0.11)",
+    background: "var(--bg-panel-deep)",
+    border: "1px solid var(--border-hairline)",
     borderRadius: 2,
     padding: "5px 6px 4px",
     display: "flex",
@@ -268,8 +269,8 @@ const S = {
   } satisfies CSSProperties,
   tabs: {
     display: "inline-flex",
-    background: "#000000",
-    border: "1px solid rgba(255,255,255,0.12)",
+    background: "var(--bg-canvas)",
+    border: "1px solid var(--border-hairline)",
     borderRadius: 2,
     padding: 1,
     gap: 2,
@@ -281,8 +282,8 @@ const S = {
     padding: "0 7px",
     fontSize: 10,
     fontWeight: 600,
-    background: active ? "#FFFFFF" : "transparent",
-    color: active ? "#000000" : "#7B8494",
+    background: active ? "var(--ink-primary)" : "transparent",
+    color: active ? "var(--bg-canvas)" : "var(--ink-muted)",
     cursor: "pointer",
     whiteSpace: "nowrap",
   }),
@@ -295,8 +296,8 @@ const S = {
     textOverflow: "ellipsis",
   } satisfies CSSProperties,
   gaitCard: {
-    background: "#040507",
-    border: "1px solid rgba(255,255,255,0.11)",
+    background: "var(--bg-panel-deep)",
+    border: "1px solid var(--border-hairline)",
     borderRadius: 2,
     padding: "5px 6px",
     display: "flex",
@@ -313,18 +314,18 @@ const S = {
     flex: "1 1 0%",
     height: 20,
     border: active
-      ? "1px solid #FFFFFF"
-      : "1px solid rgba(255,255,255,0.12)",
+      ? "1px solid var(--ink-primary)"
+      : "1px solid var(--border-hairline)",
     borderRadius: 2,
-    background: active ? "#FFFFFF" : "#07080A",
-    color: active ? "#000000" : "#B8C0CC",
+    background: active ? "var(--ink-primary)" : "var(--bg-surface)",
+    color: active ? "var(--bg-canvas)" : "var(--ink-secondary)",
     fontSize: 9.5,
     fontWeight: 600,
     padding: "0 4px",
     whiteSpace: "nowrap",
     cursor: "pointer",
   }),
-  heatBtn: (active: boolean, accent = "#38BDF8"): CSSProperties => ({
+  heatBtn: (active: boolean, accent = "var(--accent-telemetry)"): CSSProperties => ({
     display: "inline-flex",
     alignItems: "center",
     gap: 3,
@@ -333,9 +334,9 @@ const S = {
     borderRadius: 2,
     border: active
       ? `1px solid ${accent}`
-      : "1px solid rgba(255,255,255,0.18)",
-    background: active ? `${accent}26` : "#07080A",
-    color: active ? accent : "#B8C0CC",
+      : "1px solid var(--border-hairline)",
+    background: active ? `color-mix(in srgb, ${accent} 15%, transparent)` : "var(--bg-surface)",
+    color: active ? accent : "var(--ink-secondary)",
     fontSize: 9,
     fontWeight: 600,
     whiteSpace: "nowrap",
@@ -350,9 +351,9 @@ const S = {
     height: 20,
     padding: "0 6px",
     borderRadius: 2,
-    border: playing ? "1px solid #F59E0B" : "1px solid #FFFFFF",
-    background: playing ? "rgba(245,158,11,0.18)" : "#FFFFFF",
-    color: playing ? "#F59E0B" : "#000000",
+    border: playing ? "1px solid var(--accent-amber)" : "1px solid var(--ink-primary)",
+    background: playing ? "rgba(245,158,11,0.18)" : "var(--ink-primary)",
+    color: playing ? "var(--accent-amber)" : "var(--bg-canvas)",
     fontSize: 9,
     fontWeight: 700,
     whiteSpace: "nowrap",
@@ -366,7 +367,7 @@ const S = {
     gap: 5,
     fontSize: 9,
     fontFamily: "var(--font-mono, monospace)",
-    color: "#B8C0CC",
+    color: "var(--ink-secondary)",
   } satisfies CSSProperties,
   heatbar: {
     display: "grid",
@@ -396,8 +397,8 @@ const S = {
     alignItems: "flex-end",
     padding: "2px 5px",
     borderRadius: 2,
-    border: "1px solid rgba(255,255,255,0.11)",
-    background: "#040507",
+    border: "1px solid var(--border-hairline)",
+    background: "var(--bg-panel-deep)",
     fontFamily: "var(--font-mono, monospace)",
     whiteSpace: "nowrap",
   } satisfies CSSProperties,
@@ -409,7 +410,7 @@ const S = {
     borderRadius: 2,
     border: `1px solid ${isFail ? "rgba(239,68,68,0.45)" : "rgba(245,158,11,0.4)"}`,
     background: isFail ? "rgba(239,68,68,0.12)" : "rgba(245,158,11,0.1)",
-    color: isFail ? "#FECACA" : "#FDE68A",
+    color: isFail ? "var(--danger)" : "var(--accent-amber)",
     fontSize: 9.5,
     lineHeight: 1.3,
     whiteSpace: "nowrap",
@@ -419,10 +420,10 @@ const S = {
 };
 
 function toneFillColor(tone: VerdictTone): string {
-  if (tone === "teal") return "#2DD4BF";
-  if (tone === "cyan") return "#38BDF8";
-  if (tone === "emerald") return "#10B981";
-  if (tone === "amber") return "#F59E0B";
+  if (tone === "teal") return "var(--accent-teal)";
+  if (tone === "cyan") return "var(--accent-telemetry)";
+  if (tone === "emerald") return "var(--accent-teal)";
+  if (tone === "amber") return "var(--accent-amber)";
   return "#64748B";
 }
 
@@ -433,17 +434,19 @@ function statusColor(status: DfmStatus, alpha = 1): string {
 }
 
 function stressColor(intensity: number): string {
-  if (intensity >= 0.72) return "#F59E0B";
-  if (intensity >= 0.42) return "#38BDF8";
-  return "rgba(255,255,255,0.22)";
+  if (intensity >= 0.72) return "var(--accent-amber)";
+  if (intensity >= 0.42) return "var(--accent-telemetry)";
+  return "var(--border-strong)";
 }
 
 function HysteresisChart({
   result,
   currentTravelMm,
+  onTravel,
 }: {
   result: AtsslResult;
   currentTravelMm?: number;
+  onTravel?: (mm:number)=>void;
 }) {
   const W = 336;
   const H = 155;
@@ -454,6 +457,12 @@ function HysteresisChart({
   const maxX = Math.max(8, Math.ceil(result.peakTravelMm * 1.06));
   const maxY = Math.max(850, Math.ceil(result.peakLoadN / 100) * 100);
 
+  const seek = (svg: SVGSVGElement,clientX:number) => {
+    const box=svg.getBoundingClientRect();
+    const scale=Math.min(box.width/W,box.height/H);
+    const x=(clientX-box.left-box.width/2)/scale+W/2;
+    onTravel?.(Math.round(20*Math.max(0,Math.min(8,(x-pad.l)*maxX/plotW)))/20);
+  };
   const sx = (mm: number) => pad.l + (Math.min(mm, maxX) / maxX) * plotW;
   const sy = (n: number) => pad.t + plotH - (Math.min(n, maxY) / maxY) * plotH;
 
@@ -497,8 +506,16 @@ function HysteresisChart({
     <svg
       className="atssl-chart-svg"
       viewBox={`0 0 ${W} ${H}`}
-      style={{ width: "100%", height: 132, display: "block" }}
-      role="img"
+      style={{ width:"100%",height:132,display:"block",touchAction:onTravel?"none":"auto",cursor:onTravel?"ew-resize":"default" }}
+      role={onTravel?"slider":"img"} tabIndex={onTravel?0:undefined}
+      aria-valuemin={onTravel?0:undefined} aria-valuemax={onTravel?8:undefined} aria-valuenow={onTravel?currentTravelMm:undefined}
+      onPointerDown={e=>{if(onTravel){e.currentTarget.setPointerCapture(e.pointerId);seek(e.currentTarget,e.clientX)}}}
+      onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))seek(e.currentTarget,e.clientX)}}
+      onKeyDown={e=>{
+        if(!onTravel||!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
+        e.preventDefault();
+        onTravel(e.key==="Home"?0:e.key==="End"?8:Math.max(0,Math.min(8,(currentTravelMm??0)+(e.key==="ArrowRight"?.1:-.1))));
+      }}
       aria-label="ATSSL 800 N 载荷-位移滞回曲线"
     >
       {/* DS I (100–200 N) & DS II (500–750 N) shaded evaluation bands */}
@@ -519,7 +536,7 @@ function HysteresisChart({
       <text
         x={pad.l + 4}
         y={y200 + 8.5}
-        fill="#2DD4BF"
+        fill="var(--accent-teal)"
         fontSize="7.5"
         fontFamily="var(--font-mono, monospace)"
       >
@@ -528,7 +545,7 @@ function HysteresisChart({
       <text
         x={pad.l + 4}
         y={y750 + 9}
-        fill="#B8C0CC"
+        fill="var(--ink-secondary)"
         fontSize="7.5"
         fontFamily="var(--font-mono, monospace)"
       >
@@ -545,14 +562,14 @@ function HysteresisChart({
               x2={W - pad.r}
               y1={y}
               y2={y}
-              stroke="rgba(255,255,255,0.09)"
+              stroke="var(--border-hairline)"
               strokeDasharray={val === 0 ? undefined : "2 2"}
             />
             <text
               x={pad.l - 4}
               y={y + 3}
               textAnchor="end"
-              fill="#7B8494"
+              fill="var(--ink-muted)"
               fontSize="8"
               fontFamily="var(--font-mono, monospace)"
             >
@@ -569,7 +586,7 @@ function HysteresisChart({
           x={sx(mm)}
           y={H - 6}
           textAnchor="middle"
-          fill="#7B8494"
+          fill="var(--ink-muted)"
           fontSize="8"
           fontFamily="var(--font-mono, monospace)"
         >
@@ -578,8 +595,8 @@ function HysteresisChart({
       ))}
 
       {/* Axes */}
-      <line x1={pad.l} x2={pad.l} y1={pad.t} y2={H - pad.b} stroke="rgba(255,255,255,0.22)" />
-      <line x1={pad.l} x2={W - pad.r} y1={H - pad.b} y2={H - pad.b} stroke="rgba(255,255,255,0.22)" />
+      <line x1={pad.l} x2={pad.l} y1={pad.t} y2={H - pad.b} stroke="var(--border-strong)" />
+      <line x1={pad.l} x2={W - pad.r} y1={H - pad.b} y2={H - pad.b} stroke="var(--border-strong)" />
 
       {/* Contact lock-up amber vertical marker at limit.at */}
       {result.lockupTravelMm > 0 && result.lockupTravelMm <= maxX && (
@@ -589,14 +606,14 @@ function HysteresisChart({
             x2={lockX}
             y1={pad.t}
             y2={H - pad.b}
-            stroke="#F59E0B"
+            stroke="var(--accent-amber)"
             strokeWidth={1.1}
             strokeDasharray="3 2"
           />
           <text
             x={Math.min(lockX + 3, W - 76)}
             y={pad.t + 8}
-            fill="#F59E0B"
+            fill="var(--accent-amber)"
             fontSize="7.5"
             fontFamily="var(--font-mono, monospace)"
           >
@@ -607,28 +624,28 @@ function HysteresisChart({
 
       {/* Hysteresis loop fill + loading/unloading strokes */}
       {loopAreaPath && <path d={loopAreaPath} fill="rgba(56, 189, 248, 0.14)" />}
-      <path d={unloadPath} fill="none" stroke="#38BDF8" strokeWidth={1.3} strokeDasharray="3 2" />
-      <path d={loadPath} fill="none" stroke="#FFFFFF" strokeWidth={1.7} />
+      <path d={unloadPath} fill="none" stroke="var(--accent-telemetry)" strokeWidth={1.3} strokeDasharray="3 2" />
+      <path d={loadPath} fill="none" stroke="var(--ink-primary)" strokeWidth={1.7} />
 
       {activeDot && (
         <circle
           cx={activeDot.x}
           cy={activeDot.y}
           r={3.2}
-          fill="#F59E0B"
-          stroke="#000000"
+          fill="var(--accent-amber)"
+          stroke="var(--bg-canvas)"
           strokeWidth={1}
         />
       )}
 
       {/* Legend */}
       <g transform={`translate(${W - 116}, ${H - 36})`}>
-        <line x1={0} x2={12} y1={0} y2={0} stroke="#FFFFFF" strokeWidth={1.6} />
-        <text x={15} y={3} fill="#FFFFFF" fontSize="7.5" fontFamily="var(--font-mono, monospace)">
+        <line x1={0} x2={12} y1={0} y2={0} stroke="var(--ink-primary)" strokeWidth={1.6} />
+        <text x={15} y={3} fill="var(--ink-primary)" fontSize="7.5" fontFamily="var(--font-mono, monospace)">
           加载
         </text>
-        <line x1={42} x2={54} y1={0} y2={0} stroke="#38BDF8" strokeWidth={1.3} strokeDasharray="3 2" />
-        <text x={57} y={3} fill="#38BDF8" fontSize="7.5" fontFamily="var(--font-mono, monospace)">
+        <line x1={42} x2={54} y1={0} y2={0} stroke="var(--accent-telemetry)" strokeWidth={1.3} strokeDasharray="3 2" />
+        <text x={57} y={3} fill="var(--accent-telemetry)" fontSize="7.5" fontFamily="var(--font-mono, monospace)">
           卸载 ER {result.energyReturnPct}%
         </text>
       </g>
@@ -673,7 +690,7 @@ function RadarChart({
           key={level}
           points={RADAR_AXES.map((_, idx) => ptAt(idx, level).map((v) => v.toFixed(1)).join(",")).join(" ")}
           fill="none"
-          stroke={level === 100 ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.09)"}
+          stroke={level === 100 ? "var(--border-strong)" : "var(--border-hairline)"}
           strokeWidth={0.9}
         />
       ))}
@@ -685,12 +702,12 @@ function RadarChart({
         const anchor = Math.abs(lx - cx) < 6 ? "middle" : lx > cx ? "start" : "end";
         return (
           <g key={axis.key}>
-            <line x1={cx} y1={cy} x2={x} y2={y} stroke="rgba(255,255,255,0.12)" strokeWidth={0.8} />
+            <line x1={cx} y1={cy} x2={x} y2={y} stroke="var(--border-hairline)" strokeWidth={0.8} />
             <text
               x={lx}
               y={ly + 3}
               textAnchor={anchor}
-              fill="#B8C0CC"
+              fill="var(--ink-secondary)"
               fontSize="8.5"
               fontWeight="600"
             >
@@ -704,7 +721,7 @@ function RadarChart({
       <polygon
         points={polyPoints(benchmark.radarScores)}
         fill="rgba(56, 189, 248, 0.14)"
-        stroke="#38BDF8"
+        stroke="var(--accent-telemetry)"
         strokeWidth={1.35}
         strokeDasharray="3 2"
       />
@@ -713,18 +730,18 @@ function RadarChart({
       <polygon
         points={polyPoints(scores)}
         fill="rgba(255, 255, 255, 0.15)"
-        stroke="#FFFFFF"
+        stroke="var(--ink-primary)"
         strokeWidth={1.7}
       />
 
       {/* Right-side compact telemetry score table */}
       <g transform="translate(204, 16)">
-        <line x1={0} x2={12} y1={4} y2={4} stroke="#FFFFFF" strokeWidth={1.7} />
-        <text x={16} y={7} fill="#FFFFFF" fontSize="8.5" fontWeight="700">
+        <line x1={0} x2={12} y1={4} y2={4} stroke="var(--ink-primary)" strokeWidth={1.7} />
+        <text x={16} y={7} fill="var(--ink-primary)" fontSize="8.5" fontWeight="700">
           当前方案
         </text>
-        <line x1={0} x2={12} y1={18} y2={18} stroke="#38BDF8" strokeWidth={1.3} strokeDasharray="3 2" />
-        <text x={16} y={21} fill="#38BDF8" fontSize="8.5" fontWeight="600">
+        <line x1={0} x2={12} y1={18} y2={18} stroke="var(--accent-telemetry)" strokeWidth={1.3} strokeDasharray="3 2" />
+        <text x={16} y={21} fill="var(--accent-telemetry)" fontSize="8.5" fontWeight="600">
           {benchmark.shortName} · {benchmark.speedTag}
         </text>
 
@@ -735,14 +752,14 @@ function RadarChart({
           const delta = cur - ref;
           return (
             <g key={axis.key} transform={`translate(0, ${y})`}>
-              <text x={0} y={0} fill="#7B8494" fontSize="8.5">
+              <text x={0} y={0} fill="var(--ink-muted)" fontSize="8.5">
                 {axis.label}
               </text>
               <text
                 x={72}
                 y={0}
                 textAnchor="end"
-                fill="#FFFFFF"
+                fill="var(--ink-primary)"
                 fontSize="8.5"
                 fontFamily="var(--font-mono, monospace)"
                 fontWeight="700"
@@ -753,7 +770,7 @@ function RadarChart({
                 x={120}
                 y={0}
                 textAnchor="end"
-                fill={delta >= 0 ? "#2DD4BF" : "#F59E0B"}
+                fill={delta >= 0 ? "var(--accent-teal)" : "var(--accent-amber)"}
                 fontSize="8"
                 fontFamily="var(--font-mono, monospace)"
               >
@@ -778,6 +795,7 @@ export function AtsslDashboard({
   panelThicknessMm,
   hasDustShield = false,
   currentTravelMm,
+  onTravel,
   blocks,
   materialId: controlledMaterialId,
   onMaterialChange,
@@ -997,8 +1015,8 @@ export function AtsslDashboard({
       {/* Header + subtle engineering disclaimer */}
       <div style={S.topRow}>
         <span style={S.titleGroup}>
-          <Activity size={12} color="#38BDF8" />
-          ATSSL 5D 遥测
+          <Activity size={12} color="var(--accent-telemetry)" />
+          ATSSL 工程估算
         </span>
         <span style={S.disclaimer} title="基于陈焱虚折痕势能与安踏 ATSSL 14-Block 标定代理模型">
           工程趋势估算 · 非最终 FEA 认证
@@ -1041,7 +1059,7 @@ export function AtsslDashboard({
 
         <label style={S.selectWrap}>
           <span style={S.selectLabelRow}>
-            <span>实测对标</span>
+            <span>独立实测对标</span>
             <span style={S.speedBadge}>{benchmark.speedTag}</span>
           </span>
           <select
@@ -1136,7 +1154,7 @@ export function AtsslDashboard({
             ...S.kpiCard,
             borderColor: result.auxeticActive
               ? "rgba(56,189,248,0.48)"
-              : "rgba(255,255,255,0.11)",
+              : "var(--border-hairline)",
           }}
           title="等效泊松比 ν（负值表示受压向心收缩的负泊松比吸能效应）"
         >
@@ -1150,7 +1168,7 @@ export function AtsslDashboard({
             <strong
               style={{
                 ...S.kpiVal,
-                color: result.auxeticActive ? "#38BDF8" : "#FFFFFF",
+                color: result.auxeticActive ? "var(--accent-telemetry)" : "var(--ink-primary)",
               }}
             >
               {result.effectiveNu > 0 ? `+${result.effectiveNu.toFixed(2)}` : result.effectiveNu.toFixed(2)}
@@ -1194,7 +1212,8 @@ export function AtsslDashboard({
         </div>
 
         {activeTab === "hysteresis" ? (
-          <HysteresisChart result={result} currentTravelMm={currentTravelMm} />
+          <><HysteresisChart result={result} currentTravelMm={currentTravelMm} onTravel={onTravel}/>
+          {onTravel&&<small className="sim-caption">拖动曲线或用方向键调节几何下压量，首次接触处限位。800 N 曲线为代理模型估算，与实测对标分开。</small>}</>
         ) : (
           <RadarChart scores={result.radarScores} benchmark={benchmark} />
         )}
@@ -1223,7 +1242,7 @@ export function AtsslDashboard({
           <button
             type="button"
             aria-pressed={forceOverlayEnabled}
-            style={S.heatBtn(forceOverlayEnabled, "#10B981")}
+            style={S.heatBtn(forceOverlayEnabled, "var(--accent-teal)")}
             onClick={toggleForceOverlay}
             title="在 3D 鞋底上实时叠加下压力、A-P 推进、M-L 稳态与负泊松比收缩矢量箭头"
           >
@@ -1233,12 +1252,12 @@ export function AtsslDashboard({
           <button
             type="button"
             aria-pressed={heatmapEnabled}
-            style={S.heatBtn(heatmapEnabled, "#38BDF8")}
+            style={S.heatBtn(heatmapEnabled, "var(--accent-telemetry)")}
             onClick={toggleHeatmap}
             title="将当前步态各 Block 归一化应力同步至 3D 视口云图"
           >
             <Flame size={10} />
-            3D 应力云图
+            应力趋势示意
           </button>
         </div>
 
@@ -1265,7 +1284,7 @@ export function AtsslDashboard({
             style={{ "--progress": `${Math.round(gaitProgress * 100)}%` } as CSSProperties}
             onChange={(e) => handleGait(Number(e.target.value) / 100)}
           />
-          <span style={{ color: "#F59E0B" }}>
+          <span style={{ color: "var(--accent-amber)" }}>
             {peakBlockId} {peakStressPct}%
           </span>
         </div>
@@ -1286,7 +1305,7 @@ export function AtsslDashboard({
                 gap: 4,
                 fontSize: 9,
                 fontFamily: "var(--font-mono, monospace)",
-                color: "#7B8494",
+                color: "var(--ink-muted)",
               }}
             >
               <span>{z.label}</span>
@@ -1324,16 +1343,16 @@ export function AtsslDashboard({
                 justifyContent: "space-between",
                 gap: 2,
                 fontSize: 8.5,
-                color: "#B8C0CC",
+                color: "var(--ink-secondary)",
               }}
             >
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {item.label}
               </span>
               {item.status === "pass" ? (
-                <CheckCircle2 size={9} color="#2DD4BF" />
+                <CheckCircle2 size={9} color="var(--accent-teal)" />
               ) : item.status === "warn" ? (
-                <AlertTriangle size={9} color="#F59E0B" />
+                <AlertTriangle size={9} color="var(--accent-amber)" />
               ) : (
                 <ShieldAlert size={9} color="#EF4444" />
               )}
@@ -1342,7 +1361,7 @@ export function AtsslDashboard({
               style={{
                 fontSize: 9.5,
                 fontFamily: "var(--font-mono, monospace)",
-                color: "#FFFFFF",
+                color: "var(--ink-primary)",
                 whiteSpace: "nowrap",
               }}
             >
@@ -1352,11 +1371,11 @@ export function AtsslDashboard({
         ))}
 
         <div style={S.massBox} title={`单只鞋底估算质量 · ${profile.strategyNote}`}>
-          <span style={{ fontSize: 8, color: "#7B8494", display: "inline-flex", alignItems: "center", gap: 2 }}>
+          <span style={{ fontSize: 8, color: "var(--ink-muted)", display: "inline-flex", alignItems: "center", gap: 2 }}>
             <Layers size={8} />
             估重
           </span>
-          <strong style={{ fontSize: 10.5, color: "#FFFFFF" }}>
+          <strong style={{ fontSize: 10.5, color: "var(--ink-primary)" }}>
             {Math.round(result.dfm.estimatedSoleMassG)}g
           </strong>
         </div>

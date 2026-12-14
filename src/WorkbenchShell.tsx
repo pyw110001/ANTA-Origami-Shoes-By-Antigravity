@@ -1,6 +1,44 @@
+import type { Theme } from "./workflow.ts";
+import { chapters, type Book, type Review, type Candidate } from "./review.ts";
+import type { CmfProject, VariantId, CmfAsset } from "./cmf/cmfProject.ts";
+import type { StudioLighting } from "./motion/gsapSetup.ts";
+export interface Flow {
+  camera: { current: ReturnType<import("./cmf/cmfViewer.ts").CmfViewer["capturePose"]> | undefined };
+  feature: string;
+  setFeature: (id: string) => void;
+  chapter: number;
+  go: (i: number) => void;
+  theme: Theme;
+  toggleTheme: () => void;
+  presenting: boolean;
+  present: () => void;
+  exitPresentation: () => void;
+  lighting: StudioLighting;
+  setLighting: (v: StudioLighting) => void;
+  variant: VariantId;
+  region: string;
+  pick: (v: VariantId, r: string) => void;
+  review: Review;
+  patch: (r: Partial<Review>) => void;
+  save: () => void;
+  book: Book;
+  pin: (snapshot?: string) => void;
+  restore: (c: Candidate) => void;
+  remove: (id: string) => void;
+  library: Record<string, CmfProject>;
+  labAsset?: CmfAsset;
+  wide: boolean;
+  setWide: (v: boolean) => void;
+  material: import("./mechanics/constitutive.ts").MidsoleMaterialId;
+  setMaterial: (id: import("./mechanics/constitutive.ts").MidsoleMaterialId) => void;
+}
 import { useEffect, useRef, type ChangeEvent, type ReactNode } from "react";
 import {
+  ArrowLeft,
   ArrowRight,
+  Moon,
+  Sun,
+  Presentation,
   BookOpen,
   Download,
   FileBox,
@@ -31,9 +69,13 @@ import { WORKBENCH_MODES, type DesignStage, type Mode } from "./project.ts";
 export type { Mode } from "./project.ts";
 
 export type WorkbenchStage = DesignStage | "journey" | "cmf";
-export interface Notice { text: string; error?: boolean }
+export interface Notice {
+  text: string;
+  error?: boolean;
+}
 
 export interface WorkbenchBindings {
+  flow: Flow;
   notice: Notice | null;
   setNotice: (notice: Notice | null) => void;
   onLoad: (source: string, name: string, current: () => boolean) => Promise<void>;
@@ -48,21 +90,14 @@ interface ExportAction {
   disabled?: boolean;
 }
 
-const EXPORT_ICON = { svg: ScanLine, fold: FileJson, obj: FileBox, stl: FileBox, png: FileImage, csv: FileSpreadsheet };
-
-interface StageTabDef {
-  id: WorkbenchStage;
-  num: string;
-  label: string;
-  fullTitle: string;
-}
-
-const STAGES: readonly StageTabDef[] = [
-  { id: "journey", num: "01", label: "演进", fullTitle: "01 设计演进（草图 → 实体 → CMF）" },
-  { id: "crease", num: "02", label: "草图", fullTitle: "02 折纸草图" },
-  { id: "solid", num: "03", label: "实体", fullTitle: "03 实体调校" },
-  { id: "cmf", num: "04", label: "CMF", fullTitle: "04 CMF 评审" },
-] as const;
+const EXPORT_ICON = {
+  svg: ScanLine,
+  fold: FileJson,
+  obj: FileBox,
+  stl: FileBox,
+  png: FileImage,
+  csv: FileSpreadsheet,
+};
 
 // Persists Flip state across WorkbenchShell mounts when switching between stage workbenches.
 let pendingStageFlipState: Flip.FlipState | null = null;
@@ -85,10 +120,28 @@ function FoldMark() {
   );
 }
 
+export function ThemeButton({ flow }: { flow: Flow }) {
+  const label = flow.theme === "light" ? "切换到深色" : "切换到浅色";
+  return (
+    <button
+      type="button"
+      className="theme-button"
+      title={label}
+      aria-label={label}
+      onClick={flow.toggleTheme}
+    >
+      {flow.theme === "light" ? <Moon size={17} /> : <Sun size={18} />}
+    </button>
+  );
+}
+
 export function WorkbenchShell({
+  flow,
   mode,
   modes = WORKBENCH_MODES,
   onMode,
+  onNavigate,
+  onPresent,
   edition,
   footer,
   exports,
@@ -102,6 +155,8 @@ export function WorkbenchShell({
   mode: Mode | null;
   modes?: readonly (readonly [Mode, string])[];
   onMode?: (mode: Mode) => void;
+  onNavigate?: () => void;
+  onPresent?: () => void;
   edition: string;
   footer: string;
   exports: ExportAction[];
@@ -131,7 +186,7 @@ export function WorkbenchShell({
     };
   }, []);
 
-  // GSAP Flip sliding active indicator across the 01 -> 02 -> 03 -> 04 mission stage nav
+  // Animate the active marker across the six chapters.
   useGSAP(
     () => {
       const state = pendingStageFlipState;
@@ -147,7 +202,7 @@ export function WorkbenchShell({
         prune: true,
       });
     },
-    { scope: shellRef, dependencies: [stages.active] },
+    { scope: shellRef, dependencies: [stages.active, flow.chapter] },
   );
 
   // GSAP Flip sliding indicator for inline sub-mode pills (排鞋底 / 看单元 / 做压缩 / 比方案)
@@ -183,15 +238,18 @@ export function WorkbenchShell({
     { scope: shellRef, dependencies: [notice] },
   );
 
-  function handleStageSelect(nextStage: WorkbenchStage) {
-    if (nextStage === stages.active) return;
+  function handleStageSelect(index: number) {
     if (!prefersReducedMotion()) {
       const activePill = stageTabsRef.current?.querySelector<HTMLElement>(".stage-active-pill");
       pendingStageFlipState = activePill ? Flip.getState(activePill) : null;
     } else {
       pendingStageFlipState = null;
     }
-    stages.select(nextStage);
+    onNavigate?.();
+    flow.go(index);
+    stageTabsRef.current
+      ?.querySelectorAll("button")
+      [index]?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
   function handleModeSelect(nextMode: Mode) {
@@ -211,9 +269,10 @@ export function WorkbenchShell({
     if (!file) return;
     const request = ++readRequest.current;
     try {
-      if (file.size > MAX_PROJECT_BYTES) throw new Error("方案文件过大，请选择工作台存档 JSON。");
+      if (file.size > MAX_PROJECT_BYTES * 6) throw new Error("方案文件过大，请选择工作台存档 JSON。");
       const source = await file.text();
-      if (request === readRequest.current) await onLoad(source, file.name, () => request === readRequest.current);
+      if (request === readRequest.current)
+        await onLoad(source, file.name, () => request === readRequest.current);
     } catch (error) {
       if (request === readRequest.current) {
         setNotice({ error: true, text: error instanceof Error ? error.message : "无法打开这个方案。" });
@@ -222,7 +281,11 @@ export function WorkbenchShell({
   }
 
   const canSync = stages.active === "crease" || stages.active === "solid";
-  const syncTitle = "同步鞋形至" + (stages.active === "solid" ? "折纸草图" : "实体调校");
+  const syncTitle = "同步鞋底轮廓至" + (stages.active === "solid" ? "折纸草图" : "实体调校");
+
+  if (flow.presenting) {
+    return <main className="app-shell">{children}</main>;
+  }
 
   return (
     <div ref={shellRef} className="app-shell">
@@ -236,40 +299,53 @@ export function WorkbenchShell({
           <span className="header-divider" aria-hidden="true" />
 
           <div ref={stageTabsRef} className="design-stage-tabs" role="group" aria-label="设计阶段">
-            {STAGES.map((stage, index) => {
-              const active = stages.active === stage.id;
-              return (
-                <span key={stage.id} className="stage-step-item">
-                  {index > 0 && (
-                    <span className="stage-connector" aria-hidden="true">
-                      ·
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    aria-pressed={active}
-                    title={stage.fullTitle}
-                    aria-label={stage.fullTitle}
-                    onClick={() => handleStageSelect(stage.id)}
-                  >
-                    {active && (
-                      <span
-                        className="stage-active-pill"
-                        data-flip-id="workbench-stage-pill"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="stage-tab-content">
-                      <span className="stage-tab-index">{stage.num}</span>
-                      <span>{stage.label}</span>
-                    </span>
-                  </button>
+            {chapters.map((label, index) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={flow.chapter === index}
+                onClick={() => handleStageSelect(index)}
+              >
+                {flow.chapter === index && (
+                  <span className="stage-active-pill" data-flip-id="workbench-stage-pill" />
+                )}
+                <span className="stage-tab-content">
+                  <span className="stage-tab-index">0{index + 1}</span>
+                  {label}
                 </span>
-              );
-            })}
+              </button>
+            ))}
           </div>
         </div>
-
+        <div className="display-actions">
+          {stages.active !== "journey" && (
+            <button
+              type="button"
+              className="back-to-chapter"
+              title={"返回" + chapters[flow.chapter]}
+              aria-label={"返回" + chapters[flow.chapter]}
+              onClick={() => flow.go(flow.chapter)}
+            >
+              <ArrowLeft size={16} />
+              <span>返回{chapters[flow.chapter]}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="present-button"
+            aria-label="演示模式"
+            title="从当前阶段开始演示"
+            onClick={() => {
+              onNavigate?.();
+              onPresent?.();
+              flow.present();
+            }}
+          >
+            <Presentation size={16} />
+            <span>演示</span>
+          </button>
+          <ThemeButton flow={flow} />
+        </div>
         <div className="header-right">
           {mode !== null && (
             <>
@@ -292,7 +368,6 @@ export function WorkbenchShell({
                   </button>
                 ))}
               </nav>
-              <span className="header-divider" aria-hidden="true" />
             </>
           )}
 
@@ -315,7 +390,7 @@ export function WorkbenchShell({
                 onClick={stages.sync}
               >
                 <RefreshCw size={12} />
-                <span>同步</span>
+                <span>同步鞋底轮廓</span>
               </button>
             )}
             <button
@@ -343,7 +418,7 @@ export function WorkbenchShell({
               className="button file-button"
               title="保存方案"
               aria-label="保存方案"
-              onClick={onSave}
+              onClick={canSync ? flow.save : onSave}
               disabled={!onSave}
             >
               <Save size={13} />
@@ -353,7 +428,7 @@ export function WorkbenchShell({
               <details
                 className="export-menu"
                 ref={exportMenu}
-                onKeyDown={event => {
+                onKeyDown={(event) => {
                   if (event.key === "Escape" && exportMenu.current) exportMenu.current.open = false;
                 }}
               >
@@ -393,7 +468,9 @@ export function WorkbenchShell({
       <footer className="app-footer">
         <span className="footer-telemetry">
           <span className="footer-edition">{edition}</span>
-          <span className="footer-sep" aria-hidden="true">/</span>
+          <span className="footer-sep" aria-hidden="true">
+            /
+          </span>
           <span>{footer}</span>
         </span>
         <span className="footer-axes">{mode === null ? "鞋头 +X · 外侧 +Z" : "MM / DEG"}</span>
@@ -403,7 +480,7 @@ export function WorkbenchShell({
         ref={dialog}
         className="research-dialog"
         aria-labelledby="research-title"
-        onClick={event => {
+        onClick={(event) => {
           if (event.target === event.currentTarget) dialog.current?.close();
         }}
       >
@@ -421,7 +498,9 @@ export function WorkbenchShell({
           </header>
           <article className="research-content">
             <ReactMarkdown
-              components={{ a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noreferrer" /> }}
+              components={{
+                a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
+              }}
             >
               {research}
             </ReactMarkdown>

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { viteSingleFile } from "vite-plugin-singlefile";
@@ -5,14 +6,19 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 export default defineConfig(({ mode }) => {
   const offline = mode === "offline" || process.env.SINGLE_FILE === "1";
 
+  const appVersion = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version;
+  const version = {
+    name: "workbench-version",
+    transformIndexHtml: (html:string)=>html.replace("{{workbenchVersion}}", appVersion),
+  };
   return {
     base: "./",
-    plugins: offline ? [react(), viteSingleFile()] : [react()],
+    plugins: offline ? [react(), viteSingleFile(),version] : [react(),version],
     worker: {
       format: "es",
     },
     build: offline
-      ? undefined
+      ? {outDir:"dist-offline"}
       : {
           rollupOptions: {
             output: {

@@ -1,3 +1,4 @@
+import {SheetStudy} from "./journey/SheetStudy.tsx";
 import { useMemo, useRef } from "react";
 import { ArrowRight } from "lucide-react";
 import { REGION_NAME, clamp } from "./design.ts";
@@ -143,6 +144,11 @@ export function ConnectedWorkbench({ draft, bindings, onDraft }: {
         pressLabel={plates?"压板下移 "+millimetres(travel):undefined}/>
       <aside ref={inspectorRef} className="inspector connected-inspector" aria-label="参数与结果">
         <div className="inspector-body">
+          {(mode==="unit"||mode==="layout")&&<details className="flat-panel" open={inspect}>
+            <summary>二维展开 · 点击折痕定位单元</summary>
+            <SheetStudy sheet={sheet} index={index} progress={inspect?1:4} onPick={pick} compact/>
+            <small>当前宽度 {pose.width.toFixed(1)} mm · {edgeOutlineStatus(sheet,pose.points).length} 条越界边</small>
+          </details>}
           {mode==="layout" && <SheetLayoutControls design={design} sheet={sheet} region={region}
             onRegion={region=>onDraft({region,selected:null})} onPreset={applyPreset}
             onSole={patch=>{if(Object.entries(patch).some(([key,v])=>design.sole[key as keyof typeof design.sole]!==v)) update({...design,sole:{...design.sole,...patch}});}}
@@ -159,7 +165,7 @@ export function ConnectedWorkbench({ draft, bindings, onDraft }: {
             }}/>}
         </div>
         <section className="pipeline-handoff-bar" aria-label="阶段流转">
-          <span className="pipeline-step-tag">STEP 02 → 03</span>
+          <span className="pipeline-step-tag">共边芯层 · 仅长宽与留边</span>
           <button
             type="button"
             className="button primary pipeline-cta-btn"
@@ -168,7 +174,7 @@ export function ConnectedWorkbench({ draft, bindings, onDraft }: {
               bindings.stages.select("solid");
             }}
           >
-            <span>同步至实体调校</span>
+            <span>同步鞋底轮廓</span>
             <ArrowRight size={13} />
           </button>
         </section>

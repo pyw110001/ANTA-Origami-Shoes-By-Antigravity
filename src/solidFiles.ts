@@ -32,7 +32,10 @@ function readDesign(value: unknown): SolidDesign {
     if (!/^[LM]-[HMF][0-9]+$/.test(id)) throw new Error("块体方向编号无效。");
     return [id,readNumber(yaw,SOLID_RANGES.yaw,"块体 "+id+" 的方位角")];
   }));
+  const zones=src.zoneMorphology===undefined?null:object(src.zoneMorphology);
+  if(zones && ["forefoot","midfoot","heelLateral","heelMedial"].some(k=>!["waterbomb","slash","auxetic","dense","solid"].includes(String(zones[k])))) throw Error("分区构型无效。");
   return {
+    ...(zones?{zoneMorphology:zones as unknown as SolidDesign["zoneMorphology"]}:{}),
     preset:src.preset as SolidPreset,
     sole:{
       length: readNumber(sole.length,SOLE_RANGES.length,"鞋底长度"),

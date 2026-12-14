@@ -70,7 +70,7 @@
   width: 100%;
   min-height: 24px;
   height: 24px;
-  background: #000000;
+  background: var(--bg-canvas);
   border-color: var(--border-hairline);
 }
 
@@ -121,7 +121,7 @@
 .block-direction .angle-row .number-box {
   min-height: 24px;
   height: 24px;
-  background: #000000;
+  background: var(--bg-canvas);
 }
 
 .block-direction .angle-row .number-box > input {
@@ -157,7 +157,7 @@
   gap: 2px;
   padding: 2px;
   border-radius: var(--radius-xs);
-  background: #000000;
+  background: var(--bg-canvas);
   border: 1px solid var(--border-hairline);
 }
 
@@ -183,7 +183,7 @@
 
 .load-picker-btn[aria-pressed="true"],
 .load-picker-btn[aria-pressed="true"]:hover {
-  color: #000000;
+  color: var(--bg-canvas);
   background: transparent;
 }
 
@@ -218,7 +218,7 @@
   border-radius: var(--radius-xs);
   padding: 5px 8px;
   background: var(--danger-tint);
-  color: #FECACA;
+  color: var(--danger);
   font-size: 11px;
   line-height: 1.35;
 }
@@ -282,7 +282,7 @@
   margin-left: 2px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xs);
-  background: #040507;
+  background: var(--bg-panel-deep);
   color: var(--ink-secondary);
   font-family: var(--font-mono);
   font-size: 10px;
@@ -493,7 +493,7 @@
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 3px;
   padding: 2px;
-  background: #000000;
+  background: var(--bg-canvas);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-xs);
 }
@@ -528,7 +528,7 @@
 
 .arch-preset-chip[aria-pressed="true"],
 .arch-preset-chip[aria-pressed="true"]:hover {
-  color: #000000;
+  color: var(--bg-canvas);
   background: transparent;
 }
 
@@ -553,7 +553,7 @@
   flex-shrink: 0;
   margin: 0;
   padding: 3px 7px;
-  background: #040507;
+  background: var(--bg-panel-deep);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-xs);
   font-size: 9.5px;
@@ -626,7 +626,7 @@
   padding: 0 4px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 1px;
-  background: #000000;
+  background: var(--bg-canvas);
   line-height: 14px;
   white-space: nowrap;
   flex-shrink: 0;
@@ -637,7 +637,7 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 2px;
   padding: 2px;
-  background: #000000;
+  background: var(--bg-canvas);
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 2px;
 }
@@ -667,7 +667,7 @@
 .arch-morph-btn[aria-pressed="true"],
 .arch-morph-btn[aria-pressed="true"]:hover {
   background: var(--accent-white);
-  color: #000000;
+  color: var(--bg-canvas);
   font-weight: 700;
 }
 
@@ -688,7 +688,7 @@
   padding: 0 5px;
   border-radius: var(--radius-xs);
   border: 1px solid var(--border-subtle);
-  background: #040507;
+  background: var(--bg-panel-deep);
   color: var(--ink-secondary);
   font-size: 9.5px;
   font-weight: 600;
@@ -710,19 +710,19 @@
 .arch-viz-toggle.is-on-tint {
   border-color: rgba(203, 213, 225, 0.55);
   background: rgba(203, 213, 225, 0.14);
-  color: #FFFFFF;
+  color: var(--ink-primary);
 }
 
 .arch-viz-toggle.is-on-force {
   border-color: rgba(16, 185, 129, 0.65);
   background: rgba(16, 185, 129, 0.16);
-  color: #10B981;
+  color: var(--accent-teal);
 }
 
 .arch-viz-toggle.is-on-heat {
   border-color: rgba(56, 189, 248, 0.65);
   background: rgba(56, 189, 248, 0.16);
-  color: #38BDF8;
+  color: var(--accent-telemetry);
 }
 
 /* Instant 4-Metric Mechanical Cause-and-Effect Strip */
@@ -738,7 +738,7 @@
   flex-direction: column;
   gap: 1px;
   padding: 3px 5px;
-  background: #040507;
+  background: var(--bg-panel-deep);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-xs);
   min-width: 0;
@@ -768,11 +768,11 @@
   font-weight: 600;
 }
 
-.arch-live-cell strong.tone-teal em { color: #2DD4BF; }
-.arch-live-cell strong.tone-cyan em { color: #38BDF8; }
-.arch-live-cell strong.tone-emerald em { color: #10B981; }
-.arch-live-cell strong.tone-amber em { color: #F59E0B; }
-.arch-live-cell strong.tone-muted em { color: #94A3B8; }
+.arch-live-cell strong.tone-teal em { color: var(--accent-teal); }
+.arch-live-cell strong.tone-cyan em { color: var(--accent-telemetry); }
+.arch-live-cell strong.tone-emerald em { color: var(--accent-teal); }
+.arch-live-cell strong.tone-amber em { color: var(--accent-amber); }
+.arch-live-cell strong.tone-muted em { color: var(--ink-muted); }
 
 /* Subtle Separated GH #5 Verification Footer */
 .arch-gh5-note {
@@ -792,7 +792,7 @@
 }
 
 .arch-gh5-icon {
-  color: #2DD4BF;
+  color: var(--accent-teal);
   flex-shrink: 0;
 }
 
@@ -805,8 +805,8 @@
   margin-left: auto;
   padding: 0 4px;
   border-radius: 1px;
-  background: #38BDF8;
-  color: #000000;
+  background: var(--accent-telemetry);
+  color: var(--bg-canvas);
   font-size: 8.5px;
   font-weight: 700;
   line-height: 14px;

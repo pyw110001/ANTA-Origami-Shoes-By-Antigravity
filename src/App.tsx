@@ -1,3 +1,19 @@
+import { useMemo } from "react";
+import { chapterFor, readTheme, restoredWorkspace, saveTheme, type Workspace } from "./workflow.ts";
+import { readArchive, writeArchive } from "./reviewArchive.ts";
+import { createExperiment } from "./cmf/experiment.ts";
+import {
+  reviseBook,
+  checkedReview,
+  draftKey,
+  emptyReview,
+  emptyBook,
+  initialProject,
+  handoff,
+  type Candidate,
+} from "./review.ts";
+import type { Flow } from "./WorkbenchShell.tsx";
+import type { VariantId } from "./cmf/cmfProject.ts";
 import { useEffect, useRef, useState } from "react";
 import { makePreset } from "./connectedDesign.ts";
 import { buildSheet } from "./connected.ts";
@@ -13,20 +29,11 @@ import { SolidWorkbench } from "./SolidWorkbench.tsx";
 import type { Notice, WorkbenchBindings, WorkbenchStage } from "./WorkbenchShell.tsx";
 import { CmfWorkbench } from "./cmf/CmfWorkbench.tsx";
 import { verifyCmfAsset } from "./cmf/cmfAsset.ts";
-import {
-  isCmfProject,
-  newCmfProject,
-  readCmfProject,
-  shoeFold,
-  type CmfAsset,
-  type CmfProject,
-  type JourneyStep,
-  type ShoeFold,
-} from "./cmf/cmfProject.ts";
+import { isCmfProject, readCmfProject, shoeFold, type CmfAsset, type CmfProject } from "./cmf/cmfProject.ts";
 import { CMF_ASSEMBLIES, FOLD_ENTRIES, WIDE_WATERBOMB } from "./cmf/cmfCatalog.ts";
 import type { ProceduralSolePayload } from "./cmf/proceduralBridge.ts";
-import { JourneyWorkbench } from "./journey/JourneyWorkbench.tsx";
-import { findTrace, journeyDraftKey, locateJourney } from "./journey/journeyData.ts";
+import { JourneyWorkbench, type ChapterPosition } from "./journey/JourneyWorkbench.tsx";
+import { findTrace } from "./journey/journeyData.ts";
 import { DURATION_MED, EASE_OUT, gsap, useGSAP } from "./motion/gsapSetup.ts";
 
 export type WaterbombOpening = "nominal" | "wide";
@@ -37,49 +44,94 @@ function openingForAsset(asset: CmfAsset): WaterbombOpening {
 
 export default function App() {
   const [project, setProject] = useState(newProject);
-  const [cmf, setCmf] = useState(() => locateJourney(newCmfProject(FOLD_ENTRIES[0].asset), "sketch"));
-  const cmfDrafts = useRef(new Map<string, CmfProject>());
-  const lastJourneyAsset = useRef(FOLD_ENTRIES[0].asset);
-  const stageHostRef = useRef<HTMLDivElement>(null);
-
+  const [cmf, setCmf] = useState(() => initialProject(FOLD_ENTRIES[0].asset));
+  const camera = useRef<Flow["camera"]["current"]>(undefined);
+  const cache = useRef<Record<string, CmfProject>>({});
   const [stage, setStage] = useState<WorkbenchStage | "legacy">("journey");
-  const [focusRegion, setFocusRegion] = useState<string | undefined>(
-    () => findTrace(FOLD_ENTRIES[0].asset.manifest)?.feature.editorRegion,
-  );
+  const [chapter, setChapter] = useState(0);
+  const [theme, setTheme] = useState(readTheme);
+  // Present over the mounted workspace so even local editor state (e.g. a CMF split) survives.
+  const [slide, setSlide] = useState<number | null>(null);
+  const chapterPosition = useRef<ChapterPosition | null>(null);
+  const demoCamera = useRef<Flow["camera"]["current"]>(undefined);
+  const focusReturn = useRef<HTMLElement | null>(null);
+  const [book, setBook] = useState(emptyBook);
+  const [wide, setWide] = useState(false);
+  const [feature, setFeature] = useState("");
+  const [lighting, setLighting] = useState<Flow["lighting"]>("office");
+  const [material, setMaterial] = useState<Flow["material"]>("nitrogen-80");
+  const [variant, setVariant] = useState<VariantId>("A");
+  const [region, setRegion] = useState("midsole.folds");
+  const [labAsset, setLabAsset] = useState<CmfAsset>();
+  const [busy, setBusy] = useState(false);
+  const stageHostRef = useRef<HTMLDivElement>(null);
   const [editorEntry, setEditorEntry] = useState(0);
   const [legacy, setLegacy] = useState<{ id: number; scheme: Scheme } | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [proceduralSole, setProceduralSole] = useState<{
-    payload: ProceduralSolePayload;
-    revision: number;
-  } | null>(null);
-
-  const trace = findTrace(cmf.asset.manifest);
-  const activeFold: ShoeFold = shoeFold(cmf.asset.manifest) ?? cmf.journey?.fold ?? "waterbomb";
-  const waterbombOpening: WaterbombOpening = openingForAsset(
-    activeFold === "waterbomb"
-      ? cmf.asset
-      : cmfDrafts.current.get("waterbomb-opening")?.asset ?? FOLD_ENTRIES[0].asset,
+  const currentSha = cmf.asset.manifest.sha256;
+  const library = { ...cache.current, [currentSha]: cmf };
+  const forms = useMemo(
+    () => FOLD_ENTRIES.map((e, i) => (i === 0 && wide ? { ...e, asset: WIDE_WATERBOMB } : e)),
+    [wide],
   );
+  const key = draftKey(cmf, variant);
+  const review = book.drafts[key] ?? emptyReview();
+  const resolvedFocusRegion = cmf.variants.A.assignments[region] ? region : cmf.asset.manifest.regions[0].id;
+  useEffect(() => {
+    const prev = cache.current[currentSha];
+    if (prev && prev !== cmf) setBook((b) => reviseBook(b, prev, cmf));
+    cache.current[currentSha] = cmf;
+  }, [cmf, currentSha]);
+  useEffect(() => {
+    saveTheme(theme);
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", theme === "dark" ? "#101316" : "#ffffff");
+  }, [theme]);
 
-  // Resolve a focusRegion guaranteed to exist on the active manifest, falling back to trace default.
-  const resolvedFocusRegion =
-    (cmf.journey?.editorRegion && cmf.asset.manifest.regions.some(r => r.id === cmf.journey?.editorRegion)
-      ? cmf.journey.editorRegion
-      : undefined) ??
-    (focusRegion && cmf.asset.manifest.regions.some(r => r.id === focusRegion) ? focusRegion : undefined) ??
-    trace?.feature.editorRegion;
-
+  function present() {
+    focusReturn.current = document.activeElement as HTMLElement | null;
+    demoCamera.current = camera.current;
+    setSlide(chapter);
+    // Embedded browsers may disallow native fullscreen. The viewport presentation still works.
+    if (document.fullscreenEnabled && !document.fullscreenElement) {
+      document
+        .getElementById("root")
+        ?.requestFullscreen?.()
+        .catch(() => {});
+    }
+  }
+  function exitPresentation() {
+    setSlide(null);
+    if (document.fullscreenElement?.id === "root") void document.exitFullscreen().catch(() => {});
+    requestAnimationFrame(() => focusReturn.current?.focus({ preventScroll: true }));
+  }
+  const presenting = slide !== null;
+  useEffect(() => {
+    if (!presenting) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") exitPresentation();
+    };
+    const onFullscreen = () => {
+      if (!document.fullscreenElement) exitPresentation();
+    };
+    document.addEventListener("fullscreenchange", onFullscreen);
+    window.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreen);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [presenting]);
+  const activeFold = shoeFold(cmf.asset.manifest) ?? cmf.journey?.fold ?? "independent";
+  const waterbombOpening = openingForAsset(cmf.asset);
+  useEffect(() => {
+    if (activeFold === "waterbomb") setWide(waterbombOpening === "wide");
+  }, [activeFold, waterbombOpening]);
   useEffect(() => {
     if (!notice || notice.error) return;
     const timer = window.setTimeout(() => setNotice(null), 3400);
     return () => window.clearTimeout(timer);
   }, [notice]);
-
-  useEffect(() => {
-    cmfDrafts.current.set(journeyDraftKey(cmf.asset), cmf);
-    if (cmf.journey) lastJourneyAsset.current = cmf.asset;
-  }, [cmf]);
 
   // Smooth compositor-only GSAP stage transition wrapper around workspace content (never transforms fixed overlays)
   useGSAP(
@@ -121,61 +173,104 @@ export default function App() {
     { scope: stageHostRef, dependencies: [stage], revertOnUpdate: true },
   );
 
-  function selectGeometry(asset: CmfAsset, step: JourneyStep, editing = false) {
-    const key = journeyDraftKey(asset);
-    const draft = key === journeyDraftKey(cmf.asset) ? cmf : cmfDrafts.current.get(key) ?? newCmfProject(asset);
-    const nextTrace = findTrace(asset.manifest);
-    setFocusRegion(draft.journey?.editorRegion ?? nextTrace?.feature.editorRegion);
-    setCmf(locateJourney({ ...draft, asset, view: editing ? cmf.view : draft.view }, step, editing));
+  function chooseFold(asset: CmfAsset, keepComparison = false) {
+    const next = cache.current[asset.manifest.sha256] ?? initialProject(asset);
+    const fold = shoeFold(asset.manifest);
+    if (fold === "waterbomb") setWide(openingForAsset(asset) === "wide");
+    const same = fold && fold === shoeFold(cmf.asset.manifest);
+    const r = same
+      ? resolvedFocusRegion
+      : (findTrace(asset.manifest)?.feature.editorRegion ?? asset.manifest.regions[0].id);
+    if (!same) setFeature("");
+    const variants = same ? cmf.variants : next.variants;
+    setCmf(handoff({ ...next, variants, view: cmf.view }, variant, r, stage === "cmf"));
+    setRegion(r);
+    if (!keepComparison) setEditorEntry((n) => n + 1);
   }
-
-  function chooseFold(asset: CmfAsset) {
-    const key = journeyDraftKey(asset);
-    if (journeyDraftKey(cmf.asset) === key) return;
-    // Preserve selected waterbombOpening when switching back to waterbomb
-    const chosen = cmfDrafts.current.get(key)?.asset ?? asset;
-    selectGeometry(chosen, stage === "cmf" ? "cmf" : "sketch", stage === "cmf");
-  }
-
   function editCrease(change: Partial<CreaseDraft>) {
-    setProject(current => ({ ...current, crease: { ...current.crease, ...change } }));
+    setProject((current) => ({ ...current, crease: { ...current.crease, ...change } }));
   }
 
   function editSolid(change: Partial<SolidDraft>) {
-    setProject(current => ({ ...current, solid: { ...current.solid, ...change } }));
+    setProject((current) => ({ ...current, solid: { ...current.solid, ...change } }));
   }
 
-  function select(next: WorkbenchStage) {
+  function navigate(index: number, next: Workspace) {
+    if (index !== chapter) chapterPosition.current = null;
+    setChapter(index);
     setLegacy(null);
-    if (next === "journey") {
-      const asset = cmf.journey ? cmf.asset : lastJourneyAsset.current;
-      const draft = cmf.journey ? cmf : cmfDrafts.current.get(journeyDraftKey(asset));
-      selectGeometry(draft?.asset ?? asset, draft?.journey?.step ?? "sketch");
-    }
-    if (next === "cmf" && stage !== "cmf" && cmf.journey) {
-      setFocusRegion(current => current ?? trace?.feature.editorRegion);
-      setCmf(current => locateJourney(current, "cmf", true));
-    }
-    if (next === "crease" || next === "solid") {
-      setProject(current => (current.activeStage === next ? current : { ...current, activeStage: next }));
-    }
+    if (next === "solid" || next === "crease") setProject((p) => ({ ...p, activeStage: next }));
     setStage(next);
   }
-
-  function handleSendToCmf(payload: ProceduralSolePayload) {
-    setProceduralSole(prev => ({ payload, revision: (prev?.revision ?? 0) + 1 }));
-    setLegacy(null);
-    // Ensure CMF project carries a v2 whole-shoe manifest (super-a-upper-wb-01) so upper & sole regions align cleanly
-    if (cmf.asset.manifest.version !== 2) {
-      selectGeometry(FOLD_ENTRIES[0].asset, "cmf", true);
-    } else if (cmf.journey) {
-      setFocusRegion(current => current ?? trace?.feature.editorRegion);
-      setCmf(current => locateJourney(current, "cmf", true));
-    }
-    setStage("cmf");
-    setNotice({ text: "已将当前参数化中底挂载至 SUPER A 鞋面" });
+  function go(index: number) {
+    navigate(index, "journey");
   }
-
+  function select(next: WorkbenchStage) {
+    navigate(next === "journey" ? chapter : chapterFor(next), next);
+  }
+  async function handleSendToCmf(payload: ProceduralSolePayload) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const { asset, experiment } = await createExperiment(FOLD_ENTRIES[0].asset, payload);
+      const next = initialProject(asset);
+      for (const v of ["A", "B"] as const) {
+        const dest = next.variants[v],
+          src = cmf.variants[v];
+        dest.patternRecipe = src.patternRecipe;
+        dest.name = src.name;
+        for (const id in dest.assignments)
+          if (src.assignments[id]) dest.assignments[id] = src.assignments[id];
+      }
+      setCmf({ ...next, view: cmf.view });
+      setRegion("midsole.folds");
+      setFeature("");
+      setLabAsset(asset);
+      setBook((b) => ({ ...b, experiments: { ...b.experiments, [asset.manifest.sha256]: experiment } }));
+      select("cmf");
+      setNotice({ text: "已创建独立实验整鞋 · " + payload.label });
+    } catch (err) {
+      setNotice({ text: String(err), error: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+  function restore(c: Candidate) {
+    const saved = library[c.sha];
+    const next = { ...saved, variants: { ...saved.variants, [c.variant]: c.recipe } };
+    if (c.lighting) setLighting(c.lighting);
+    cache.current[c.sha] = next;
+    setCmf(next);
+    setFeature("");
+    setRegion(c.region);
+    setVariant(c.variant);
+    if (shoeFold(next.asset.manifest) === "waterbomb") setWide(openingForAsset(next.asset) === "wide");
+    if (book.experiments[c.sha]) setLabAsset(next.asset);
+    setBook((b) => ({ ...b, drafts: { ...b.drafts, [draftKey(next, c.variant)]: c.review } }));
+    setEditorEntry((n) => n + 1);
+  }
+  async function save() {
+    try {
+      const data = await writeArchive({
+        currentSha,
+        chapter,
+        lab: stage === "crease" || stage === "solid" || stage === "cmf",
+        wide,
+        lighting,
+        material,
+        variant,
+        region: resolvedFocusRegion,
+        labSha: labAsset?.manifest.sha256,
+        library,
+        book,
+        work: project,
+      });
+      download("SUPER-A-" + cmf.asset.manifest.revision + ".json", data, "application/json");
+      setNotice({ text: "已打包整鞋、结构草稿、候选与验证记录。" });
+    } catch (err) {
+      setNotice({ text: String(err), error: true });
+    }
+  }
   async function openFile(source: string, name: string, current: () => boolean) {
     let value: unknown;
     try {
@@ -183,19 +278,59 @@ export default function App() {
     } catch {
       throw new Error("请打开有效的工作台方案 JSON。");
     }
+    if (value && typeof value === "object" && "format" in value && value.format === "super-a-review") {
+      const a = await readArchive(value);
+      const { library: projects, work } = a;
+      const loaded = projects[a.currentSha];
+      for (const p of Object.values(projects)) await verifyCmfAsset(p.asset);
+      buildSheet(work.crease.design);
+      buildSolid(work.solid.design);
+      if (!current()) return;
+      chapterPosition.current = null;
+      cache.current = projects;
+      setBook(a.book);
+      setProject(work);
+      setCmf(loaded);
+      setMaterial(a.material);
+      setLabAsset(a.labSha ? projects[a.labSha]?.asset : undefined);
+      setFeature("");
+      setWide(a.wide);
+      setLighting(a.lighting);
+      setVariant(a.variant);
+      setRegion(a.region);
+      navigate(a.chapter, restoredWorkspace(a.chapter, a.lab));
+      setEditorEntry((n) => n + 1);
+      setNotice({ text: "已恢复 " + name });
+      return;
+    }
     if (isCmfProject(value)) {
       const loaded = readCmfProject(value);
       const loadedTrace = findTrace(loaded.asset.manifest);
-      if (loaded.journey && (loadedTrace?.feature.id !== loaded.journey.feature || loadedTrace.fold !== loaded.journey.fold)) {
+      if (
+        loaded.journey &&
+        (loadedTrace?.feature.id !== loaded.journey.feature || loadedTrace.fold !== loaded.journey.fold)
+      ) {
         throw new Error("此存档的设计演进位置与 GLB 版号或校验值不匹配。");
       }
       await verifyCmfAsset(loaded.asset);
       if (!current()) return;
+      setFeature("");
+      chapterPosition.current = null;
       setCmf(loaded);
-      setFocusRegion(loaded.journey?.editorRegion ?? loadedTrace?.feature.editorRegion);
+      setRegion(
+        loaded.journey?.editorRegion ??
+          loadedTrace?.feature.editorRegion ??
+          loaded.asset.manifest.regions[0].id,
+      );
+      setVariant(loaded.journey?.variant ?? "A");
+      setWide(openingForAsset(loaded.asset) === "wide");
+      setBook(emptyBook());
+      cache.current = {};
+      setLabAsset(undefined);
       setLegacy(null);
-      setEditorEntry(entry => entry + 1);
-      setStage(loaded.journey && !loaded.journey.editing ? "journey" : "cmf");
+      setEditorEntry((entry) => entry + 1);
+      const index = loaded.journey?.step === "sketch" ? 1 : loaded.journey?.step === "solid" ? 3 : 4;
+      navigate(index, restoredWorkspace(index, !loaded.journey || loaded.journey.editing));
       setNotice({ text: "已打开 " + name });
     } else if (current()) {
       open(readWorkbenchScheme(source), name);
@@ -203,8 +338,12 @@ export default function App() {
   }
 
   function open(scheme: WorkbenchScheme, name: string) {
+    chapterPosition.current = null;
+    setChapter(
+      scheme.version === 2 || (scheme.version === 4 && scheme.data.activeStage === "crease") ? 2 : 3,
+    );
     if (scheme.version === 1) {
-      setLegacy(current => ({ id: (current?.id ?? 0) + 1, scheme: scheme.data }));
+      setLegacy((current) => ({ id: (current?.id ?? 0) + 1, scheme: scheme.data }));
       setStage("legacy");
     } else {
       if (scheme.version === 2 || scheme.version === 4) {
@@ -218,8 +357,10 @@ export default function App() {
         if (s.baseline) buildSolid(s.baseline);
       }
       if (scheme.version === 4) setProject(scheme.data);
-      if (scheme.version === 2) setProject(current => ({ ...current, activeStage: "crease", crease: creaseDraft(scheme.data) }));
-      if (scheme.version === 3) setProject(current => ({ ...current, activeStage: "solid", solid: solidDraft(scheme.data) }));
+      if (scheme.version === 2)
+        setProject((current) => ({ ...current, activeStage: "crease", crease: creaseDraft(scheme.data) }));
+      if (scheme.version === 3)
+        setProject((current) => ({ ...current, activeStage: "solid", solid: solidDraft(scheme.data) }));
       setLegacy(null);
       setStage(scheme.version === 4 ? scheme.data.activeStage : scheme.version === 2 ? "crease" : "solid");
     }
@@ -240,7 +381,10 @@ export default function App() {
       }
       setNotice({ text: "鞋底长、宽和留边已同步至" + target + "。" });
     } catch (error) {
-      setNotice({ error: true, text: target + "同步失败。" + (error instanceof Error ? error.message : "该鞋形无法装配。") });
+      setNotice({
+        error: true,
+        text: target + "同步失败。" + (error instanceof Error ? error.message : "该鞋形无法装配。"),
+      });
     }
   }
 
@@ -251,10 +395,16 @@ export default function App() {
       const design = { ...stock, perSide };
       try {
         buildSolid(design);
-        const draft = solidDraft({ design, baseline: null, displacement: 0, load: "uniform", selected: null });
-        setProject(current => ({ ...current, activeStage: "solid", solid: draft }));
+        const draft = solidDraft({
+          design,
+          baseline: null,
+          displacement: 0,
+          load: "uniform",
+          selected: null,
+        });
+        setProject((current) => ({ ...current, activeStage: "solid", solid: draft }));
         setLegacy(null);
-        setStage("solid");
+        select("solid");
         setNotice({ text: "已沿用原鞋底长宽与留边，在实体调校生成每侧 " + perSide + " 块的样件。" });
         return;
       } catch (error) {
@@ -264,7 +414,72 @@ export default function App() {
     setNotice({ error: true, text: "沿用当前鞋形时安装空间不足。" + issue });
   }
 
+  const flow: Flow = {
+    camera,
+    feature,
+    setFeature,
+    chapter,
+    theme,
+    toggleTheme: () => setTheme((value) => (value === "light" ? "dark" : "light")),
+    presenting: false,
+    present,
+    exitPresentation,
+    go,
+    lighting,
+    setLighting,
+    variant,
+    region: resolvedFocusRegion,
+    book,
+    library,
+    labAsset,
+    wide,
+    setWide: (next) => {
+      if (activeFold === "waterbomb") chooseFold(next ? WIDE_WATERBOMB : FOLD_ENTRIES[0].asset, true);
+      else setWide(next);
+    },
+    material,
+    setMaterial,
+    pick: (v, r) => {
+      setVariant(v);
+      if (r !== region) setFeature("");
+      setRegion(r);
+    },
+    review,
+    save,
+    patch: (patch) =>
+      setBook((b) => {
+        const old = b.drafts[key] ?? review;
+        const base =
+          patch.shield !== undefined && patch.shield !== old.shield
+            ? {
+                ...old,
+                scores: emptyReview().scores,
+                evidence: emptyReview().evidence,
+                outcome: "待评审",
+                trials: undefined,
+              }
+            : old;
+        return { ...b, drafts: { ...b.drafts, [key]: { ...base, ...patch } } };
+      }),
+    pin: (snapshot) => {
+      const c = {
+        snapshot,
+        lighting,
+        id: crypto.randomUUID(),
+        sha: currentSha,
+        variant,
+        region: resolvedFocusRegion,
+        recipe: cmf.variants[variant],
+        review: checkedReview(review),
+      };
+      setBook((b) => ({ ...b, candidates: [c, ...b.candidates] }));
+      setNotice({ text: "已收藏 " + c.recipe.name + "，可在方案决策中复查。" });
+    },
+    restore,
+    remove: (id) => setBook((b) => ({ ...b, candidates: b.candidates.filter((c) => c.id !== id) })),
+  };
   const bindings: WorkbenchBindings = {
+    flow,
     notice,
     setNotice,
     onLoad: openFile,
@@ -276,21 +491,16 @@ export default function App() {
   };
 
   let activeWorkspace;
-  if (stage === "journey" && trace && cmf.journey) {
+  if (stage === "journey") {
     activeWorkspace = (
       <JourneyWorkbench
+        position={chapterPosition}
+        design={project.crease.design}
         project={cmf}
-        trace={trace}
+        onProject={setCmf}
         bindings={bindings}
-        onFold={chooseFold}
-        onGeometry={asset => selectGeometry(asset, cmf.journey?.step ?? "sketch")}
-        onStep={step => setCmf(current => locateJourney(current, step))}
-        onVariant={variant => setCmf(current => (current.journey ? { ...current, journey: { ...current.journey, variant } } : current))}
-        onEdit={() => {
-          setFocusRegion(resolvedFocusRegion);
-          setCmf(current => locateJourney({ ...current, view: "lateral" }, "cmf", true));
-          setStage("cmf");
-        }}
+        forms={forms}
+        choose={chooseFold}
       />
     );
   } else if (stage === "cmf") {
@@ -301,12 +511,8 @@ export default function App() {
         onProject={setCmf}
         bindings={bindings}
         assemblies={CMF_ASSEMBLIES}
-        forms={FOLD_ENTRIES}
+        forms={forms}
         onChooseForm={chooseFold}
-        initialRegion={resolvedFocusRegion}
-        initialVariant={cmf.journey?.variant}
-        proceduralSole={proceduralSole?.payload ?? null}
-        proceduralRevision={proceduralSole?.revision ?? 0}
       />
     );
   } else if (legacy) {
@@ -316,11 +522,15 @@ export default function App() {
         initial={legacy.scheme}
         bindings={bindings}
         onSolid={legacyToSolid}
-        onUpgrade={sole => {
+        onUpgrade={(sole) => {
           const design = makePreset("uniform", sole);
-          setProject(current => ({ ...current, activeStage: "crease", crease: creaseDraft({ design, baseline: null, displacement: 0 }) }));
+          setProject((current) => ({
+            ...current,
+            activeStage: "crease",
+            crease: creaseDraft({ design, baseline: null, displacement: 0 }),
+          }));
           setLegacy(null);
-          setStage("crease");
+          select("crease");
           setNotice({ text: "已沿用原鞋底尺寸，打开折纸草图。" });
         }}
       />
@@ -340,15 +550,53 @@ export default function App() {
   }
 
   return (
-    <div
-      ref={stageHostRef}
-      className="stage-transition-host"
-      data-stage={stage}
-      data-fold={activeFold}
-      data-opening={waterbombOpening}
-      data-focus-region={resolvedFocusRegion ?? ""}
-    >
-      {activeWorkspace}
-    </div>
+    <>
+      <div
+        inert={presenting}
+        ref={stageHostRef}
+        className="stage-transition-host"
+        data-stage={stage}
+        data-theme={theme}
+        data-fold={activeFold}
+        data-opening={waterbombOpening}
+        data-focus-region={resolvedFocusRegion ?? ""}
+      >
+        {activeWorkspace}
+        {busy && (
+          <div className="lab-busy" role="status">
+            正在校验实验整鞋与分区…
+          </div>
+        )}
+      </div>
+      {slide !== null && (
+        <div
+          className="stage-transition-host presentation"
+          data-stage="journey"
+          data-theme={theme}
+          role="dialog"
+          aria-modal="true"
+          aria-label="设计演示"
+        >
+          <JourneyWorkbench
+            design={project.crease.design}
+            project={cmf}
+            onProject={setCmf}
+            bindings={{
+              ...bindings,
+              notice: null,
+              flow: {
+                ...flow,
+                chapter: slide,
+                go: setSlide,
+                presenting: true,
+                camera: demoCamera,
+              },
+            }}
+            forms={forms}
+            choose={chooseFold}
+          />
+        </div>
+      )}
+    </>
   );
 }

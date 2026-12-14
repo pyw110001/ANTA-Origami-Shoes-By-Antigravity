@@ -26,6 +26,7 @@ export interface CmfSceneCache {
   readonly bytes: ArrayBuffer;
   readonly sha256: string;
   readonly declaredRevision?: string;
+  readonly experimentSha?:string;
   readonly upperRevision?: string;
   readonly soleRevision?: string;
   readonly dimensionsMm: { length: number; width: number; height: number };
@@ -239,6 +240,8 @@ function buildNodeRegionMap(manifest: CmfManifest) {
 }
 
 function validateManifestAgainstCache(manifest: CmfManifest, entry: CmfSceneCache) {
+  if(manifest.revision.startsWith("lab-") && entry.experimentSha!==manifest.source.sha256)
+    throw Error("实验参数与装配记录不一致。");
   if (entry.declaredRevision !== undefined && entry.declaredRevision !== manifest.revision) {
     throw new Error("GLB 与分区表的几何版号不一致。");
   }
@@ -324,6 +327,9 @@ async function parseAndVerifyGlb(
   source: { sourceBase64?: string; sourceUrl?: string },
 ): Promise<CmfSceneCache> {
   const header = readGlbHeader(bytes);
+  if (manifest.revision.startsWith("lab-") && header.asset?.extras?.experimentSha256 !== manifest.source.sha256) {
+    throw Error("实验参数与 GLB 校验不符。");
+  }
   const declaredRevision = header.asset?.extras?.geometryRevision as string | undefined;
   const upperRevision = header.asset?.extras?.upperGeometryRevision as string | undefined;
   const soleRevision = header.asset?.extras?.soleGeometryRevision as string | undefined;
@@ -354,6 +360,7 @@ async function parseAndVerifyGlb(
       bytes,
       sha256,
       declaredRevision,
+      experimentSha:header.asset?.extras?.experimentSha256,
       upperRevision,
       soleRevision,
       dimensionsMm: { length: size.x, width: size.z, height: size.y },

@@ -466,12 +466,12 @@ export function getPbrTextureSet(preset: MaterialPreset): PbrTextureSet {
 
 export function normalStrengthForMaterial(preset: MaterialPreset, knitRelief = 1, foldMaterials = true): number {
   const base =
-    preset === "openKnit" ? 1.12
-      : preset === "fineKnit" ? 0.88
-      : preset === "denseKnit" ? 0.78
+    preset === "openKnit" ? 1.38
+      : preset === "fineKnit" ? 1.08
+      : preset === "denseKnit" ? 0.94
       : preset === "weave" ? 0.82
-      : preset === "foam" ? 0.56
-      : preset === "rubber" ? 0.68
+      : preset === "foam" ? 0.68
+      : preset === "rubber" ? 0.82
       : 0.16;
   const reliefScale = preset === "openKnit" || preset === "fineKnit" || preset === "denseKnit" || preset === "weave"
     ? (0.45 + 0.85 * knitRelief) * (foldMaterials ? 1.15 : 1.0)

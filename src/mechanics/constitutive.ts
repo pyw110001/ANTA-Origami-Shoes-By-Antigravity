@@ -288,15 +288,15 @@ export function evaluateDfm(
   const debrisStatus: DfmStatus = debrisScore >= 65 ? "pass" : "warn";
   const debrisOpenness: DfmReport["debrisOpenness"] = {
     id: "debrisOpenness",
-    label: "排泥清洁",
+    label: "清洁估算",
     score: debrisScore,
     valueText: `${debrisScore}/100`,
     status: debrisStatus,
     detail: options.hasDustShield
-      ? "已启用半透防尘膜（化解 Kantar 15/72 卡石积泥痛点）"
+      ? "防尘膜候选 · 需实样验证积泥、卡石及耐久"
       : debrisStatus === "pass"
-        ? "孔道开敞度良好，泥沙碎石较易冲洗排出"
-        : "孔腔偏窄易卡碎石与积泥（Kantar #3 痛点 15/72），建议扩孔或加防尘膜",
+        ? "规则估算孔道较开敞，冲洗效果待验证"
+        : "规则估算存在卡石风险，需实样清洁试验",
   };
 
   const checks: readonly DfmCheckItem[] = [

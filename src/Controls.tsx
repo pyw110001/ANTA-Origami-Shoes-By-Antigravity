@@ -293,13 +293,13 @@ export function ZoneMap({ outline, sole, region, breaks = [.25,.60] }: {
     <svg className="zone-map" viewBox={[-10, -width / 2 - 5, length + 20, width + 10].join(" ")}
       role="img" aria-label={"鞋底三区，当前为" + REGION_NAME[region]}>
       <defs><clipPath id={shapeId}><path d={path}/></clipPath></defs>
-      <path d={path} fill="#040507"/>
+      <path d={path} fill="var(--bg-panel-deep)"/>
       <g clipPath={"url(#" + shapeId + ")"}>
-        <rect x={start} y={-width / 2} width={end - start} height={width} fill="rgba(255, 255, 255, 0.14)"/>
+        <rect x={start} y={-width / 2} width={end - start} height={width} fill="var(--accent-cyan-tint)"/>
         {[x1,x2].map(x => <line key={x} x1={x} x2={x} y1={-width / 2} y2={width / 2}
-          stroke="rgba(255, 255, 255, 0.28)" strokeDasharray="3 3" vectorEffect="non-scaling-stroke"/>)}
+          stroke="var(--border-strong)" strokeDasharray="3 3" vectorEffect="non-scaling-stroke"/>)}
       </g>
-      <path d={path} fill="none" stroke="#CBD5E1" strokeOpacity="0.78" strokeWidth="1.2" vectorEffect="non-scaling-stroke"/>
+      <path d={path} fill="none" stroke="var(--ink-secondary)" strokeOpacity="0.78" strokeWidth="1.2" vectorEffect="non-scaling-stroke"/>
       {labels.map(({ id, x, y }) => <text key={id} x={x} y={y} textAnchor="middle" dominantBaseline="middle"
         className={id === region ? "zone-map-active" : ""}>{REGION_NAME[id]}</text>)}
     </svg>
