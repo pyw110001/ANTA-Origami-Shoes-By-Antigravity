@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chapterTool, chapterFor, restoredWorkspace } from "../src/workflow.ts";
+import { mainRoutes, chapterTool, chapterFor, restoredWorkspace } from "../src/workflow.ts";
 
-test("only chapters 03 through 05 expose a dedicated editor and each returns to its own chapter", () => {
+test("legacy editor identifiers still resolve to the same workspace", () => {
   const steps = [0, 1, 2, 3, 4, 5];
   const tools = steps.map(chapterTool);
   assert.deepEqual(
@@ -20,5 +20,11 @@ test("v1 archive editing flags can restore a local editor only in its own chapte
     steps.map((step) => restoredWorkspace(step, true)),
     ["journey", "journey", "crease", "solid", "cmf", "journey"],
   );
-  for (const step of steps) assert.equal(restoredWorkspace(step, false), "journey");
+  for (const step of steps) assert.equal(restoredWorkspace(step, false), step === 4 ? "cmf" : "journey");
+});
+
+test("four primary steps lead straight to CMF and leave engineering tools outside the proposal", () => {
+  assert.deepEqual(mainRoutes, [0, 4, 5, 6]);
+  assert.equal(restoredWorkspace(mainRoutes[1], false), "cmf");
+  for (const engineering of [1, 2, 3, 7]) assert.ok(!mainRoutes.includes(engineering));
 });

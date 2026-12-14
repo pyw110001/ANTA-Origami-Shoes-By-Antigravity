@@ -1,8 +1,21 @@
-import type { Theme } from "./workflow.ts";
-import { chapters, type Book, type Review, type Candidate } from "./review.ts";
+import { mainRoutes, type Theme } from "./workflow.ts";
+import { type Book, type Review, type Candidate } from "./review.ts";
 import type { CmfProject, VariantId, CmfAsset } from "./cmf/cmfProject.ts";
 import type { StudioLighting } from "./motion/gsapSetup.ts";
+
+const chapters = ["鞋型选评", "CMF 设计", "方案对比", "提案交付"];
 export interface Flow {
+  forceFlow: boolean;
+  toggleForce: () => void;
+  setBook: import("react").Dispatch<import("react").SetStateAction<Book>>;
+  design: (
+    asset: CmfAsset,
+    feature: string,
+    region: string,
+    view: CmfProject["view"],
+    reason?: string,
+    wide?: boolean,
+  ) => void;
   camera: { current: ReturnType<import("./cmf/cmfViewer.ts").CmfViewer["capturePose"]> | undefined };
   feature: string;
   setFeature: (id: string) => void;
@@ -34,7 +47,7 @@ export interface Flow {
 }
 import { useEffect, useRef, type ChangeEvent, type ReactNode } from "react";
 import {
-  ArrowLeft,
+  Wrench,
   ArrowRight,
   Moon,
   Sun,
@@ -186,7 +199,7 @@ export function WorkbenchShell({
     };
   }, []);
 
-  // Animate the active marker across the six chapters.
+  // Animate the active marker across primary stages.
   useGSAP(
     () => {
       const state = pendingStageFlipState;
@@ -246,7 +259,7 @@ export function WorkbenchShell({
       pendingStageFlipState = null;
     }
     onNavigate?.();
-    flow.go(index);
+    flow.go(mainRoutes[index]);
     stageTabsRef.current
       ?.querySelectorAll("button")
       [index]?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -303,10 +316,10 @@ export function WorkbenchShell({
               <button
                 key={label}
                 type="button"
-                aria-pressed={flow.chapter === index}
+                aria-pressed={flow.chapter === mainRoutes[index]}
                 onClick={() => handleStageSelect(index)}
               >
-                {flow.chapter === index && (
+                {flow.chapter === mainRoutes[index] && (
                   <span className="stage-active-pill" data-flip-id="workbench-stage-pill" />
                 )}
                 <span className="stage-tab-content">
@@ -318,23 +331,38 @@ export function WorkbenchShell({
           </div>
         </div>
         <div className="display-actions">
-          {stages.active !== "journey" && (
-            <button
-              type="button"
-              className="back-to-chapter"
-              title={"返回" + chapters[flow.chapter]}
-              aria-label={"返回" + chapters[flow.chapter]}
-              onClick={() => flow.go(flow.chapter)}
+          <label className="eng-picker" data-active={!mainRoutes.includes(flow.chapter)} title="工程工具">
+            <Wrench size={15} />
+            <span>工程工具</span>
+            <select
+              aria-label="工程工具"
+              value=""
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === "force") {
+                  flow.toggleForce();
+                  flow.go(4);
+                } else if (v === "crease" || v === "solid") stages.select(v);
+                else if (v) flow.go(Number(v));
+              }}
             >
-              <ArrowLeft size={16} />
-              <span>返回{chapters[flow.chapter]}</span>
-            </button>
-          )}
+              <option disabled value="">
+                工程工具
+              </option>
+              <option value="1">折痕与实体追踪</option>
+              <option value="2">阵列与结构生成</option>
+              <option value="crease">折纸参数编辑</option>
+              <option value="3">结构验证资料</option>
+              <option value="solid">实体与压缩实验</option>
+              <option value="force">{flow.forceFlow ? "关闭" : "打开"}整鞋力流示意</option>
+              <option value="7">六维评价与历史证据</option>
+            </select>
+          </label>
           <button
             type="button"
             className="present-button"
             aria-label="演示模式"
-            title="从当前阶段开始演示"
+            title="按提案顺序演示"
             onClick={() => {
               onNavigate?.();
               onPresent?.();

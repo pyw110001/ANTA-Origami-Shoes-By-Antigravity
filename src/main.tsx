@@ -4,5 +4,6 @@ import "./styles.css";
 import "./connected.css";
 import "./solid.css";
 import "./studio.css";
+import "./studio6.css";
 
 createRoot(document.getElementById("root")!).render(<App/>);

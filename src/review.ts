@@ -14,7 +14,14 @@ import type { BoundExperiment } from "./cmf/experiment.ts";
 import type { StudioLighting } from "./motion/gsapSetup.ts";
 
 export const chapters = ["需求洞察", "构型探索", "结构生成", "结构验证", "整鞋设计", "方案决策"];
-export const criteria = ["通勤质感与协调", "折纸辨识度", "清洁与维护", "舒适与轻跑", "可制造性", "材料与成本"];
+export const criteria = [
+  "通勤质感与协调",
+  "折纸辨识度",
+  "清洁与维护",
+  "舒适与轻跑",
+  "可制造性",
+  "材料与成本",
+];
 export const weights = [25, 20, 20, 15, 10, 10];
 export const decisions = ["待评审", "进入打样", "修改后复审", "保留研究"];
 export const lightingNames: Record<StudioLighting, string> = {
@@ -72,6 +79,7 @@ export const emptyReview = (): Review => ({
   shield: false,
 });
 export interface Candidate {
+  revision?: number;
   id: string;
   sha: string;
   variant: VariantId;
@@ -82,6 +90,7 @@ export interface Candidate {
   lighting?: StudioLighting;
 }
 export interface Book {
+  studio?: import("./portfolio.ts").Studio;
   drafts: Record<string, Review>;
   candidates: Candidate[];
   experiments: Record<string, BoundExperiment>;
@@ -136,8 +145,12 @@ export function reviewCsv(p: CmfProject, b: Book) {
       "证据与评分",
       "8 km/h 实样",
       "10 km/h 实样",
+      "样板状态",
+      "A 桥点色",
     ],
-    values: (v) => {
+    values: (v, region) => {
+      const a = p.variants[v].assignments[region],
+        accent = p.variants[v].bridge;
       const r = b.drafts[draftKey(p, v)] ?? emptyReview();
       return [
         geometryTitle(p),
@@ -151,6 +164,8 @@ export function reviewCsv(p: CmfProject, b: Book) {
         criteria.map((name, i) => name + " " + (r.scores[i] ?? "待验证") + " " + r.evidence[i]).join(" / "),
         r.trials?.slow ?? "",
         r.trials?.fast ?? "",
+        a.recheck ? "待复核" : a.sampleId ? "已关联样板" : "虚拟预览",
+        region === "midsole.bridge" && accent?.enabled ? accent.color + " / " + (accent.facetIndex + 1) : "",
       ];
     },
   });
@@ -210,16 +225,20 @@ export function checkBook(b: Book, library: Record<string, CmfProject>) {
         !/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(c.snapshot))
     )
       throw Error("候选图像格式不符。");
-    if (c.lighting !== undefined && !Object.hasOwn(lightingNames, c.lighting)) throw Error("候选影棚设置无效。");
+    if (c.lighting !== undefined && !Object.hasOwn(lightingNames, c.lighting))
+      throw Error("候选影棚设置无效。");
     checkedReview(c.review);
-    c.recipe = readCmfProject({ ...p, variants: { ...p.variants, [c.variant]: c.recipe } }).variants[c.variant];
+    c.recipe = readCmfProject({ ...p, variants: { ...p.variants, [c.variant]: c.recipe } }).variants[
+      c.variant
+    ];
   }
   return b;
 }
 
 // A changed recipe needs a new decision. Retain the discussion, not the previous evidence.
 export function reviseBook(book: Book, prev: CmfProject, next: CmfProject): Book {
-  if (prev.asset.manifest.sha256 !== next.asset.manifest.sha256 || prev.variants === next.variants) return book;
+  if (prev.asset.manifest.sha256 !== next.asset.manifest.sha256 || prev.variants === next.variants)
+    return book;
   const drafts = { ...book.drafts };
   const swapped = next.variants.A === prev.variants.B && next.variants.B === prev.variants.A;
   for (const v of ["A", "B"] as const) {
@@ -234,7 +253,8 @@ export function reviseBook(book: Book, prev: CmfProject, next: CmfProject): Book
     if (
       !old ||
       a === b ||
-      JSON.stringify([a.assignments, a.patternRecipe]) === JSON.stringify([b.assignments, b.patternRecipe])
+      JSON.stringify([a.assignments, a.patternRecipe, a.bridge]) ===
+        JSON.stringify([b.assignments, b.patternRecipe, b.bridge])
     )
       continue;
     drafts[key] = {

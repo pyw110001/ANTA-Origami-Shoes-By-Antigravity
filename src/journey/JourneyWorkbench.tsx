@@ -707,7 +707,8 @@ export function JourneyWorkbench({
   design: ConnectedDesign;
 }) {
   const { flow } = bindings;
-  const { chapter, go, variant, lighting, region, review } = flow;
+  const { variant, lighting, region, review } = flow;
+  const chapter = flow.chapter === 7 ? 5 : flow.chapter;
   const { asset } = project;
   const trace = findTrace(asset.manifest);
   const spec = trace && FOLD_TELEMETRY[trace.fold],
@@ -828,17 +829,8 @@ export function JourneyWorkbench({
   }, [playing, chapter]);
   useEffect(() => {
     if (!playing || fraction < 1) return;
-    if (chapter === 5) setPlaying(false);
-    else {
-      setFraction(0);
-      go(chapter + 1);
-    }
-  }, [fraction, playing, chapter, go]);
-  function jump(i: number) {
     setPlaying(false);
-    if (i === chapter) setFraction(0);
-    else go(i);
-  }
+  }, [fraction, playing]);
   function editChapter() {
     if (!editor) return;
     if (position)
@@ -1314,84 +1306,57 @@ export function JourneyWorkbench({
             )}
           </div>
         </div>
-        <div className="playbar">
-          <button
-            className="dark-action"
-            autoFocus={presenting}
-            aria-label={presenting ? (playing ? "暂停演示" : "播放演示") : playing ? "暂停主线" : "播放主线"}
-            title={playing ? "暂停" : "从当前位置连续播放"}
-            onClick={() => {
-              if (fraction === 1 && chapter === 5) {
-                setFraction(0);
-                go(0);
-              }
-              setManual(false);
-              setPlaying(!playing);
-            }}
-          >
-            {playing ? <Pause size={17} /> : <Play size={17} />}
-          </button>
-          <button
-            aria-label="上一步"
-            disabled={!chapter && fraction === 0}
-            onClick={() => {
-              if (chapter === 2 && seq > 0) {
-                setPlaying(false);
-                setManual(false);
-                setFraction(Math.max(0, Math.ceil(seq) - 1) / 6.45);
-              } else jump(Math.max(0, chapter - 1));
-            }}
-          >
-            <ChevronLeft size={18} />
-          </button>
-          {!presenting && (
-            <span className="progress-label">
-              {chapter === 2 ? buildSteps[Math.floor(seq)] : chapters[chapter]}
-              <small>0{chapter + 1} / 06</small>
-            </span>
+        <div className="playbar eng-play">
+          {chapter === 2 ? (
+            <>
+              <button
+                className="dark-action"
+                onClick={() => {
+                  if (fraction === 1) setFraction(0);
+                  setManual(false);
+                  setPlaying(!playing);
+                }}
+                aria-label={playing ? "暂停" : "播放折纸演变"}
+              >
+                {playing ? <Pause size={17} /> : <Play size={17} />}
+              </button>
+              <button
+                aria-label="上一步"
+                onClick={() => {
+                  setPlaying(false);
+                  setFraction(Math.max(0, (Math.ceil(seq) - 1) / 6.45));
+                }}
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <strong>{buildSteps[Math.floor(seq)]}</strong>
+              <input
+                type="range"
+                aria-label="折纸演变"
+                min={0}
+                max={1}
+                step={0.001}
+                value={fraction}
+                onChange={(e) => {
+                  setPlaying(false);
+                  setFraction(+e.target.value);
+                }}
+              />
+              <button
+                aria-label="下一步"
+                onClick={() => {
+                  setPlaying(false);
+                  setFraction(Math.min(1, (Math.floor(seq) + 1) / 6.45));
+                }}
+              >
+                <ChevronRight size={16} />
+              </button>
+            </>
+          ) : (
+            <strong>工程工具　{chapter === 5 ? "六维评价与历史证据" : chapters[chapter]}</strong>
           )}
-          <div className="track">
-            <input
-              aria-label={presenting ? "演示进度" : "主线进度"}
-              type="range"
-              value={chapter + fraction}
-              min="0"
-              max="6"
-              step=".001"
-              onChange={(e) => {
-                setPlaying(false);
-                const pos = +e.target.value,
-                  i = Math.min(5, Math.floor(pos));
-                setManual(false);
-                if (chapter !== i) {
-                  seek.current = pos - i;
-                  go(i);
-                } else setFraction(pos - i);
-              }}
-            />
-            {presenting && (
-              <div>
-                {chapters.map((label, i) => (
-                  <button key={label} aria-pressed={chapter === i} onClick={() => jump(i)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <button
-            className="dark-action"
-            onClick={() => {
-              if (chapter === 5) presenting ? flow.exitPresentation() : flow.save();
-              else if (chapter === 2 && seq < 6) {
-                setPlaying(false);
-                setManual(false);
-                setFraction((Math.floor(seq) + 1) / 6.45);
-              } else jump(chapter + 1);
-            }}
-          >
-            {chapter === 5 ? (presenting ? "结束演示" : "保存档案") : "下一步"}
-            <ChevronRight size={16} />
+          <button className="dark-action" onClick={() => flow.go(4)}>
+            返回 CMF 设计
           </button>
         </div>
       </section>

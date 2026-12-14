@@ -1,10 +1,11 @@
+import { seed, freeze, removeVersion, workingProject, plan, withPlan } from "./portfolio.ts";
+import { StudioWorkspace, PresentationDeck } from "./StudioWorkspace.tsx";
 import { useMemo } from "react";
 import { chapterFor, readTheme, restoredWorkspace, saveTheme, type Workspace } from "./workflow.ts";
 import { readArchive, writeArchive } from "./reviewArchive.ts";
 import { createExperiment } from "./cmf/experiment.ts";
 import {
   reviseBook,
-  checkedReview,
   draftKey,
   emptyReview,
   emptyBook,
@@ -44,7 +45,7 @@ function openingForAsset(asset: CmfAsset): WaterbombOpening {
 
 export default function App() {
   const [project, setProject] = useState(newProject);
-  const [cmf, setCmf] = useState(() => initialProject(FOLD_ENTRIES[0].asset));
+  const [cmf, setCmf] = useState(() => workingProject(initialProject(FOLD_ENTRIES[2].asset)));
   const camera = useRef<Flow["camera"]["current"]>(undefined);
   const cache = useRef<Record<string, CmfProject>>({});
   const [stage, setStage] = useState<WorkbenchStage | "legacy">("journey");
@@ -53,10 +54,11 @@ export default function App() {
   // Present over the mounted workspace so even local editor state (e.g. a CMF split) survives.
   const [slide, setSlide] = useState<number | null>(null);
   const chapterPosition = useRef<ChapterPosition | null>(null);
-  const demoCamera = useRef<Flow["camera"]["current"]>(undefined);
+
   const focusReturn = useRef<HTMLElement | null>(null);
-  const [book, setBook] = useState(emptyBook);
+  const [book, setBook] = useState(() => seed(emptyBook(), cmf));
   const [wide, setWide] = useState(false);
+  const [forceFlow, setForce] = useState(false);
   const [feature, setFeature] = useState("");
   const [lighting, setLighting] = useState<Flow["lighting"]>("office");
   const [material, setMaterial] = useState<Flow["material"]>("nitrogen-80");
@@ -81,6 +83,7 @@ export default function App() {
     const prev = cache.current[currentSha];
     if (prev && prev !== cmf) setBook((b) => reviseBook(b, prev, cmf));
     cache.current[currentSha] = cmf;
+    setBook((b) => seed(b, cmf));
   }, [cmf, currentSha]);
   useEffect(() => {
     saveTheme(theme);
@@ -91,8 +94,8 @@ export default function App() {
 
   function present() {
     focusReturn.current = document.activeElement as HTMLElement | null;
-    demoCamera.current = camera.current;
-    setSlide(chapter);
+    commitDraft();
+    setSlide(0);
     // Embedded browsers may disallow native fullscreen. The viewport presentation still works.
     if (document.fullscreenEnabled && !document.fullscreenElement) {
       document
@@ -174,7 +177,9 @@ export default function App() {
   );
 
   function chooseFold(asset: CmfAsset, keepComparison = false) {
-    const next = cache.current[asset.manifest.sha256] ?? initialProject(asset);
+    commitDraft();
+    const next = cache.current[asset.manifest.sha256] ?? workingProject(initialProject(asset));
+    setBook((b) => seed(b, next));
     const fold = shoeFold(asset.manifest);
     if (fold === "waterbomb") setWide(openingForAsset(asset) === "wide");
     const same = fold && fold === shoeFold(cmf.asset.manifest);
@@ -182,7 +187,7 @@ export default function App() {
       ? resolvedFocusRegion
       : (findTrace(asset.manifest)?.feature.editorRegion ?? asset.manifest.regions[0].id);
     if (!same) setFeature("");
-    const variants = same ? cmf.variants : next.variants;
+    const variants = next.variants;
     setCmf(handoff({ ...next, variants, view: cmf.view }, variant, r, stage === "cmf"));
     setRegion(r);
     if (!keepComparison) setEditorEntry((n) => n + 1);
@@ -202,10 +207,15 @@ export default function App() {
     if (next === "solid" || next === "crease") setProject((p) => ({ ...p, activeStage: next }));
     setStage(next);
   }
+  function commitDraft() {
+    if (stage === "cmf") setBook((b) => freeze(b, cmf, variant, resolvedFocusRegion, { lighting }));
+  }
   function go(index: number) {
-    navigate(index, "journey");
+    if (index !== 4) commitDraft();
+    navigate(index, index === 4 ? "cmf" : "journey");
   }
   function select(next: WorkbenchStage) {
+    commitDraft();
     navigate(next === "journey" ? chapter : chapterFor(next), next);
   }
   async function handleSendToCmf(payload: ProceduralSolePayload) {
@@ -220,7 +230,10 @@ export default function App() {
         dest.patternRecipe = src.patternRecipe;
         dest.name = src.name;
         for (const id in dest.assignments)
-          if (src.assignments[id]) dest.assignments[id] = src.assignments[id];
+          if (src.assignments[id]) {
+            const a = src.assignments[id];
+            dest.assignments[id] = a.sampleId || a.materialCode ? { ...a, recheck: true } : a;
+          }
       }
       setCmf({ ...next, view: cmf.view });
       setRegion("midsole.folds");
@@ -236,6 +249,7 @@ export default function App() {
     }
   }
   function restore(c: Candidate) {
+    commitDraft();
     const saved = library[c.sha];
     const next = { ...saved, variants: { ...saved.variants, [c.variant]: c.recipe } };
     if (c.lighting) setLighting(c.lighting);
@@ -248,11 +262,13 @@ export default function App() {
     if (book.experiments[c.sha]) setLabAsset(next.asset);
     setBook((b) => ({ ...b, drafts: { ...b.drafts, [draftKey(next, c.variant)]: c.review } }));
     setEditorEntry((n) => n + 1);
+    navigate(4, "cmf");
   }
   async function save() {
     try {
       const data = await writeArchive({
         currentSha,
+        feature,
         chapter,
         lab: stage === "crease" || stage === "solid" || stage === "cmf",
         wide,
@@ -288,12 +304,12 @@ export default function App() {
       if (!current()) return;
       chapterPosition.current = null;
       cache.current = projects;
-      setBook(a.book);
+      setBook(seed(a.book, loaded));
       setProject(work);
       setCmf(loaded);
       setMaterial(a.material);
       setLabAsset(a.labSha ? projects[a.labSha]?.asset : undefined);
-      setFeature("");
+      setFeature(a.feature ?? "");
       setWide(a.wide);
       setLighting(a.lighting);
       setVariant(a.variant);
@@ -329,7 +345,7 @@ export default function App() {
       setLabAsset(undefined);
       setLegacy(null);
       setEditorEntry((entry) => entry + 1);
-      const index = loaded.journey?.step === "sketch" ? 1 : loaded.journey?.step === "solid" ? 3 : 4;
+      const index = loaded.journey?.step === "sketch" ? 0 : loaded.journey?.step === "solid" ? 3 : 4;
       navigate(index, restoredWorkspace(index, !loaded.journey || loaded.journey.editing));
       setNotice({ text: "已打开 " + name });
     } else if (current()) {
@@ -416,6 +432,19 @@ export default function App() {
 
   const flow: Flow = {
     camera,
+    forceFlow,
+    toggleForce: () => setForce((f) => !f),
+    setBook,
+    design: (asset, id, region, view, reason, comparisonWide) => {
+      if (comparisonWide !== undefined) setWide(comparisonWide);
+      camera.current = undefined;
+      chooseFold(asset);
+      setFeature(id);
+      setRegion(region);
+      setCmf((p) => ({ ...p, view }));
+      if (reason !== undefined) setBook((b) => withPlan(b, asset.manifest.sha256, { reason }));
+      navigate(4, "cmf");
+    },
     feature,
     setFeature,
     chapter,
@@ -440,6 +469,7 @@ export default function App() {
     material,
     setMaterial,
     pick: (v, r) => {
+      if (v !== variant) commitDraft();
       setVariant(v);
       if (r !== region) setFeature("");
       setRegion(r);
@@ -462,21 +492,18 @@ export default function App() {
         return { ...b, drafts: { ...b.drafts, [key]: { ...base, ...patch } } };
       }),
     pin: (snapshot) => {
-      const c = {
-        snapshot,
-        lighting,
-        id: crypto.randomUUID(),
-        sha: currentSha,
-        variant,
-        region: resolvedFocusRegion,
-        recipe: cmf.variants[variant],
-        review: checkedReview(review),
-      };
-      setBook((b) => ({ ...b, candidates: [c, ...b.candidates] }));
-      setNotice({ text: "已收藏 " + c.recipe.name + "，可在方案决策中复查。" });
+      setBook((b) => freeze(b, cmf, variant, resolvedFocusRegion, { snapshot, lighting }));
+      setNotice({ text: "版本已保存在方案库，主推与备选仍指向原版本。" });
     },
     restore,
-    remove: (id) => setBook((b) => ({ ...b, candidates: b.candidates.filter((c) => c.id !== id) })),
+    remove: (id) => {
+      const p = plan(book, book.candidates.find((c) => c.id === id)?.sha ?? currentSha);
+      if (p.primary === id || p.alternate === id) {
+        setNotice({ text: "请先在方案对比中更改主推或备选。" });
+        return;
+      }
+      setBook((b) => removeVersion(b, id));
+    },
   };
   const bindings: WorkbenchBindings = {
     flow,
@@ -491,7 +518,9 @@ export default function App() {
   };
 
   let activeWorkspace;
-  if (stage === "journey") {
+  if (stage === "journey" && [0, 5, 6].includes(chapter)) {
+    activeWorkspace = <StudioWorkspace key={editorEntry} project={cmf} bindings={bindings} forms={forms} />;
+  } else if (stage === "journey") {
     activeWorkspace = (
       <JourneyWorkbench
         position={chapterPosition}
@@ -577,23 +606,12 @@ export default function App() {
           aria-modal="true"
           aria-label="设计演示"
         >
-          <JourneyWorkbench
-            design={project.crease.design}
+          <PresentationDeck
             project={cmf}
-            onProject={setCmf}
-            bindings={{
-              ...bindings,
-              notice: null,
-              flow: {
-                ...flow,
-                chapter: slide,
-                go: setSlide,
-                presenting: true,
-                camera: demoCamera,
-              },
-            }}
+            bindings={bindings}
             forms={forms}
-            choose={chooseFold}
+            slide={slide}
+            setSlide={setSlide}
           />
         </div>
       )}

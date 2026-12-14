@@ -41,6 +41,7 @@ export const CMF_VIEWS = [
   { id: "detail", label: "后跟" },
   { id: "upperDetail", label: "鞋面" },
   { id: "rear", label: "后斜" },
+  { id: "midfoot", label: "中足" },
   { id: "fore", label: "前掌" },
   { id: "section", label: "剖面" },
 ] as const;
@@ -122,6 +123,7 @@ export interface CmfAssignment {
   materialCode: string;
   process: string;
   sampleId: string;
+  recheck?: boolean;
 }
 
 export const UPPER_PATTERNS = {
@@ -175,7 +177,12 @@ export function clonePatternRecipe(recipe: CmfPatternRecipe): CmfPatternRecipe {
   return { ...recipe };
 }
 
+export const taskStates = ["待确认","已送样","已验证","需修改"] as const;
+export type TrialTask = { status: typeof taskStates[number]; owner:string; sample:string; date:string; record:string };
 export interface CmfVariant {
+  series?: string;
+  bridge?: BridgeFacetAccentOptions;
+  tasks?: Record<string,TrialTask>;
   name: string;
   assignments: Record<string, CmfAssignment>;
   patternRecipe: CmfPatternRecipe;
@@ -1315,6 +1322,25 @@ export function findPalettePreset(presetId: CmfPalettePresetId): CmfPalettePrese
       : undefined);
 }
 
+export function appearance(a:CmfAssignment) {
+ return JSON.stringify([a.color,a.material,a.finish,a.repeatMm,a.knit,a.film,a.print,a.materialCode,a.process]);
+}
+export function reviseRecipe(prev:CmfVariant,next:CmfVariant,shieldChanged=false): CmfVariant {
+ const assignments={...next.assignments};
+ const pattern=JSON.stringify(prev.patternRecipe)!==JSON.stringify(next.patternRecipe);
+ const bridge=JSON.stringify(prev.bridge)!==JSON.stringify(next.bridge);
+ let changed=pattern||bridge||shieldChanged;
+ for(const [id,a] of Object.entries(assignments)){
+   const before=prev.assignments[id];
+   if(!before)continue;
+   const visual=appearance(before)!==appearance(a)||(pattern&&id.startsWith("upper."))||(bridge&&id==="midsole.bridge")||(shieldChanged&&id.startsWith("midsole."));
+   if(visual&&(a.sampleId||a.materialCode)) assignments[id]={...a,recheck:true};
+   changed ||= visual || a.sampleId!==before.sampleId;
+ }
+ if(!changed)return next;
+ return {...next,assignments,...(next.tasks?{tasks:Object.fromEntries(Object.entries(next.tasks).map(([k,v])=>[k,{...v,status:"待确认" as const,record:"",date:"",sample:""}]))}:{})};
+}
+
 export function applyPalettePreset(
   variant: CmfVariant,
   presetId: CmfPalettePresetId,
@@ -1370,11 +1396,12 @@ export function applyPalettePreset(
         : {}),
     };
   }
-  return {
+  return reviseRecipe(variant,{...variant,
     name: preset.name,
     assignments,
+    ...(variant.bridge&&preset.bridgeAccentColor?{bridge:{...variant.bridge,color:preset.bridgeAccentColor}}:{}),
     patternRecipe: clonePatternRecipe(preset.patternRecipe),
-  };
+  });
 }
 
 export function shoeFold(manifest: CmfManifest): ShoeFold | undefined {
@@ -1457,6 +1484,23 @@ export function isCmfProject(value: unknown): boolean {
   return typeof value === "object" && value !== null && (value as { format?: unknown }).format === CMF_FORMAT;
 }
 
+function readExtensions(raw: Record<string, unknown>) {
+  const data: Pick<CmfVariant, "series"|"bridge"|"tasks"> = {};
+  if(raw.series !== undefined) data.series = text(raw.series,"系列编号",100,true);
+  if(raw.bridge !== undefined){
+    const b=object(raw.bridge);
+    const color=text(b.color,"点色",7,true);
+    if(!/^#[a-f0-9]{6}$/i.test(color)||!Number.isInteger(b.facetIndex)||typeof b.enabled!=="boolean") throw Error("点色数据无效");
+    data.bridge={color, enabled:b.enabled,facetIndex:number(b.facetIndex,"折面",0,100000)};
+  }
+  if(raw.tasks!==undefined) data.tasks=Object.fromEntries(Object.entries(object(raw.tasks)).map(([k,v])=>{
+    const t=object(v), status=t.status as TrialTask["status"];
+    if(!taskStates.includes(status)||status==="已验证"&&!String(t.record??"").trim()) throw Error("打样状态或依据无效");
+    return [text(k,"事项",120,true),{status,owner:text(t.owner,"负责人",80),sample:text(t.sample,"样号",80),date:text(t.date,"日期",20),record:text(t.record,"记录",1000)}];
+  }));
+  return data;
+}
+
 function readAssignment(value: unknown, region: CmfRegion): CmfAssignment {
   const row = object(value);
   const { label } = region;
@@ -1471,6 +1515,7 @@ function readAssignment(value: unknown, region: CmfRegion): CmfAssignment {
     repeatMm: number(row.repeatMm, "纹理周期", 1, 20),
     materialCode: text(row.materialCode, "材料编号", 80),
     process: text(row.process, "表面工艺", 120),
+    ...(row.recheck === true ? {recheck:true} : {}),
     sampleId: text(row.sampleId, "实物样号", 80),
   };
   if (region.kind === "knit") {
@@ -1534,6 +1579,7 @@ export function readCmfProject(value: unknown): CmfProject {
       throw new Error("方案 " + id + " 的材质记录与几何分区不匹配。");
     }
     return {
+      ...readExtensions(variant),
       name: text(variant.name, "方案名称", 40),
       assignments: Object.fromEntries(manifest.regions.map(region => [
         region.id, readAssignment(Object.hasOwn(assignments, region.id) ? assignments[region.id] : null, region),
@@ -1575,7 +1621,7 @@ export function variantTitle(project: CmfProject, variant: VariantId): string {
   return project.variants[variant].name.trim() || "方案 " + variant;
 }
 
-export function cmfMaterialsCsv(project: CmfProject, extra?: {headers:string[]; values:(id:VariantId)=>string[]}): string {
+export function cmfMaterialsCsv(project: CmfProject, extra?: {role?:string;headers:string[]; values:(id:VariantId,region:string)=>string[]}, ids:readonly VariantId[]=VARIANT_IDS): string {
   const { manifest } = project.asset;
   const assembly = manifest.assembly;
   const headers = [
@@ -1585,10 +1631,10 @@ export function cmfMaterialsCsv(project: CmfProject, extra?: {headers:string[]; 
   if (assembly) headers.push("鞋底版号", "鞋面版号", "鞋身分区", "织纹方向_deg", "织纹凹凸",
     "覆膜", "覆膜罩色_sRGB", "罩色强度", "覆膜光泽", "胶印", "胶印颜色_sRGB", "胶印光泽", "胶印凸感");
   if(extra) headers.push(...extra.headers);
-  const rows = VARIANT_IDS.flatMap(id => manifest.regions.map(region => {
+  const rows = ids.flatMap(id => manifest.regions.map(region => {
     const assignment = project.variants[id].assignments[region.id];
     const finish = FINISHES[assignment.finish];
-    const row = [id, variantTitle(project, id), manifest.revision, manifest.sha256, manifest.source.file,
+    const row = [extra?.role??id, variantTitle(project, id), manifest.revision, manifest.sha256, manifest.source.file,
       manifest.source.variant, manifest.source.displacementMm, region.id, region.label, assignment.color,
       MATERIALS[assignment.material].label, assignment.repeatMm, finish.label, finish.roughness,
       assignment.materialCode, assignment.process, assignment.sampleId];
@@ -1597,7 +1643,7 @@ export function cmfMaterialsCsv(project: CmfProject, extra?: {headers:string[]; 
       knit?.directionDeg ?? "", knit?.relief ?? "",
       film ? (film.enabled ? "启用" : "关闭") : "", film?.tint ?? "", film?.strength ?? "", film?.gloss ?? "",
       print ? (print.enabled ? "启用" : "关闭") : "", print?.color ?? "", print?.gloss ?? "", print?.relief ?? "");
-    if(extra) row.push(...extra.values(id));
+    if(extra) row.push(...extra.values(id,region.id));
     return row;
   }));
   return "\ufeff" + [headers, ...rows].map(row => row.map(value => {

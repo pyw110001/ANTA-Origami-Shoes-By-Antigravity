@@ -5,7 +5,12 @@ import { strict as assert } from "node:assert";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { applyPalettePreset, readCmfManifest, readCmfProject, type CmfProject } from "../src/cmf/cmfProject.ts";
+import {
+  applyPalettePreset,
+  readCmfManifest,
+  readCmfProject,
+  type CmfProject,
+} from "../src/cmf/cmfProject.ts";
 import { verifyExperiment, type BoundExperiment } from "../src/cmf/experiment.ts";
 import {
   activeExperiment,
@@ -26,7 +31,9 @@ import { readWorkbenchScheme, writeWorkbenchProject } from "../src/connectedFile
 
 function shoe(name: string) {
   const dir = new URL("../src/cmf/assets/", import.meta.url);
-  const manifest = readCmfManifest(JSON.parse(readFileSync(new URL("super-a-" + name + ".json", dir), "utf8")));
+  const manifest = readCmfManifest(
+    JSON.parse(readFileSync(new URL("super-a-" + name + ".json", dir), "utf8")),
+  );
   const glbBase64 = readFileSync(new URL(manifest.file, dir), "base64");
   return initialProject({ manifest, glbBase64 });
 }
@@ -52,7 +59,10 @@ test("1.12× waist window and coral palette are carried to the chosen A/B editor
       {
         ...wide,
         view: "section",
-        variants: { ...wide.variants, [v]: applyPalettePreset(wide.variants[v], "bottom-coral", "waterbomb") },
+        variants: {
+          ...wide.variants,
+          [v]: applyPalettePreset(wide.variants[v], "bottom-coral", "waterbomb"),
+        },
       },
       v,
       "midsole.window",
@@ -242,5 +252,155 @@ test("orthographic cut outlines use real triangle intersections on indexed and u
     assert.equal(cut.count, 16);
     for (let i = 0; i < cut.count; i++) assert.equal(cut.getZ(i), 0.25);
     assert.equal(sectionLines(mesh, new Plane(plane.normal, 2)).getAttribute("position").count, 0);
+  }
+});
+
+import {
+  seed,
+  workingProject,
+  freeze,
+  plan,
+  ordered,
+  withPlan,
+  score,
+  blankNotes,
+  leadCsv,
+  validateStudio,
+  tasks,
+  blankTask,
+} from "../src/portfolio.ts";
+import { reviseRecipe } from "../src/cmf/cmfProject.ts";
+
+test("three independent CMF directions on the same geometry, only the nominated frozen version ships", () => {
+  const p = workingProject(structuredClone(y)),
+    sha = p.asset.manifest.sha256;
+  const b = seed(emptyBook(), p),
+    v = ordered(b, sha);
+  assert.deepEqual(
+    v.map((x) => x.recipe.name),
+    ["石墨通勤", "暖砂都市", "雾橄榄"],
+  );
+  assert.equal(new Set(v.map((x) => x.recipe.assignments["upper.vamp"].color)).size, 3);
+  assert.throws(() => leadCsv(p, b));
+  const selected = withPlan(b, sha, { primary: v[0].id, alternate: v[1].id });
+  const csv = leadCsv(p, selected);
+  p.variants.A.assignments["midsole.bridge"].color = "#123456";
+  const changed = freeze(selected, p, "A", "midsole.bridge");
+  assert.equal(changed.candidates[0].revision, 2);
+  assert.equal(ordered(changed, sha)[0].recipe.assignments["midsole.bridge"].color, "#123456");
+  assert.equal(ordered(changed, sha, true)[0].id, v[0].id);
+  assert.equal(leadCsv(p, changed), csv);
+  assert.equal(csv.trim().split("\r\n").length, 14);
+  assert.ok(csv.includes(v[0].id) && csv.includes(sha) && !csv.includes(v[1].id));
+  assert.throws(() => leadCsv(wide, changed));
+  assert.equal(freeze(changed, p, "A", "midsole.bridge"), changed);
+});
+test("sample recheck on palette, accent, shield and knit changes preserves the previous verified version", () => {
+  const r = structuredClone(y.variants.A);
+  r.tasks = { 清洁与藏污: { ...blankTask(), status: "已验证", sample: "s", record: "evidence" } };
+  for (const id of ["midsole.bridge", "upper.vamp"]) r.assignments[id].sampleId = "S-1";
+  const after = applyPalettePreset(r, "bottom-coral", "yoshimura");
+  assert.ok(after.assignments["upper.vamp"].recheck);
+  assert.equal(after.tasks?.["清洁与藏污"].status, "待确认");
+  assert.equal(r.tasks["清洁与藏污"].record, "evidence");
+  assert.ok(
+    reviseRecipe(r, { ...r, bridge: { color: "#123456", enabled: true, facetIndex: 0 } }).assignments[
+      "midsole.bridge"
+    ].recheck,
+  );
+  assert.ok(reviseRecipe(r, r, true).assignments["midsole.bridge"].recheck);
+  assert.ok(
+    reviseRecipe(r, { ...r, patternRecipe: { ...r.patternRecipe, ribStrength: 0.007 } }).assignments[
+      "upper.vamp"
+    ].recheck,
+  );
+  assert.equal(tasks(r, true).length - tasks(r, false).length, 5);
+});
+test("CMF scoring requires five individual reasons and a 100% weighting", () => {
+  const n = blankNotes();
+  n.scores = [5, 4, 3, 2, 1];
+  assert.equal(score(n), null);
+  n.basis.fill("评审依据");
+  assert.equal(score(n), 70);
+  assert.equal(score(n, [30, 25, 20, 15, 9]), null);
+});
+test("primary, alternate and visible comparisons cannot cross geometry or reference missing candidates", () => {
+  const sha = y.asset.manifest.sha256,
+    lib = { [sha]: y, [wide.asset.manifest.sha256]: wide };
+  const book = seed(seed(emptyBook(), wide), y);
+  const foreign = plan(book, wide.asset.manifest.sha256).ids[0];
+  for (const patch of [
+    { primary: foreign },
+    { ids: [foreign] },
+    { alternate: "missing" },
+    { pages: plan(book, sha).pages.map((x) => ({ ...x, hidden: true })) },
+  ]) {
+    assert.throws(() => validateStudio(withPlan(book, sha, patch), lib));
+  }
+});
+test("v2 round-trips the frozen proof, bridge accent, tasks, notes, order and lead BOM after draft edits", async () => {
+  const p = workingProject(structuredClone(y)),
+    sha = p.asset.manifest.sha256;
+  const recipe = p.variants.A;
+  recipe.tasks = {
+    弯折: { status: "已验证", owner: "甲", sample: "B4", date: "2026-12-11", record: "试样记录" },
+  };
+  recipe.bridge = { enabled: true, facetIndex: 2, color: "#123abc" };
+  recipe.assignments["midsole.bridge"].sampleId = "B4";
+  const book = emptyBook();
+  book.drafts[draftKey(p, "A")] = { ...emptyReview(), shield: true };
+  const b = seed(book, p),
+    lead = b.candidates[0];
+  const chosen = withPlan(b, sha, { primary: lead.id, pages: plan(b, sha).pages.reverse() });
+  chosen.studio!.notes[lead.id] = { ...blankNotes(), feedback: "试样后复核" };
+  p.variants.A = applyPalettePreset(recipe, "slash-ink");
+  const raw = JSON.parse(
+    await writeArchive({
+      currentSha: sha,
+      work: newProject(),
+      chapter: 6,
+      lab: false,
+      wide: false,
+      lighting: "office",
+      variant: "A",
+      region: "midsole.bridge",
+      library: { [sha]: p },
+      book: chosen,
+      material: "nitrogen-80",
+    }),
+  );
+  assert.equal(raw.version, 2);
+  const data = await readArchive(raw);
+  assert.deepEqual(data.book.studio, chosen.studio);
+  assert.equal(leadCsv(data.library[sha], data.book), leadCsv(p, chosen));
+  assert.deepEqual(data.book.candidates[0].recipe.bridge, recipe.bridge);
+  assert.deepEqual(data.book.candidates[0].recipe.tasks, recipe.tasks);
+  assert.equal(data.book.candidates[0].review.shield, true);
+  assert.equal(data.library[sha].variants.A.assignments["midsole.bridge"].recheck, true);
+});
+test("v1 maps old insight and exploration into selection and keeps the engineering records", async () => {
+  const sha = m.asset.manifest.sha256,
+    book = emptyBook();
+  book.drafts[draftKey(m, "A")] = { ...emptyReview(), trials: { slow: "8", fast: "10" } };
+  const old = JSON.parse(
+    await writeArchive({
+      currentSha: sha,
+      work: newProject(),
+      chapter: 1,
+      lab: false,
+      wide: false,
+      lighting: "raking",
+      variant: "A",
+      region: "midsole.folds",
+      library: { [sha]: m },
+      book,
+      material: "nitrogen-80",
+    }),
+  );
+  old.version = 1;
+  for (let i = 0; i <= 5; i++) {
+    const loaded = await readArchive({ ...old, chapter: i });
+    assert.equal(loaded.chapter, i === 1 ? 0 : i);
+    assert.deepEqual(loaded.book.drafts, book.drafts);
   }
 });
