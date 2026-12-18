@@ -1,5 +1,6 @@
 import { useRef, useEffect, useState } from "react";
-import { RotateCcw, Sun } from "lucide-react";
+import { Crosshair, RotateCcw, Sun } from "lucide-react";
+import { StudioDock, type StudioDockItem } from "./ui/bits/index.ts";
 import { loadCmfScene, disposeAssetScene } from "./cmf/cmfAsset.ts";
 import { createCmfViewer, type CmfViewer } from "./cmf/cmfViewer.ts";
 import { type CmfAsset, type CmfProject, type CmfVariant, type CmfView } from "./cmf/cmfProject.ts";
@@ -229,13 +230,16 @@ export function StudioStage({
           it.hot && (
             <button
               hidden
+              type="button"
               key={it.id}
               className="pin-dot"
               aria-label={"观察" + it.hot.label}
               title={it.hot.label}
               onClick={() => pick?.(i, it.hot!.region, 0, 0, it.hot!.id)}
             >
-              +
+              <span className="pin-dot-plus" aria-hidden="true">
+                +
+              </span>
             </button>
           ),
       )}
@@ -251,37 +255,73 @@ export function ViewControls({
   view,
   setView,
   flow,
+  hot,
+  onToggleHot,
+  floating = false,
 }: {
   view: CmfView;
   setView: (v: CmfView) => void;
   flow: Flow;
+  hot?: boolean;
+  onToggleHot?: () => void;
+  floating?: boolean;
 }) {
+  const dockItems: StudioDockItem[] = [
+    ...views.map(([v, t]) => ({
+      id: v,
+      label: t,
+      active: v === view,
+      onClick: () => setView(v),
+    })),
+    {
+      id: "reset",
+      label: "重置",
+      title: "重置机位",
+      icon: <RotateCcw size={13} />,
+      dividerBefore: true,
+      onClick: () => setView("oblique"),
+    },
+  ];
   return (
-    <div className="view-controls">
-      <div>
-        {views.map(([v, t]) => (
-          <button key={v} aria-pressed={v === view} onClick={() => setView(v)}>
-            {t}
-          </button>
-        ))}
-        <button onClick={() => setView("oblique")} aria-label="重置机位">
-          <RotateCcw size={14} />
-        </button>
+    <div className={floating ? "view-controls studio-dock-floating" : "view-controls studio-dock-inline"}>
+      <div className="studio-dock-shell">
+        <StudioDock
+          items={dockItems}
+          magnification={1.12}
+          distance={84}
+          className="studio-dock-inner"
+          ariaLabel="视口机位"
+        />
+        <span className="bit-dock-divider" aria-hidden="true" />
+        <label className="dock-light-picker">
+          <Sun size={14} aria-hidden="true" />
+          <select
+            aria-label="影棚灯光"
+            value={flow.lighting}
+            onChange={(e) => flow.setLighting(e.target.value as Flow["lighting"])}
+          >
+            {Object.entries(lightingNames).map(([id, label]) => (
+              <option value={id} key={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {onToggleHot && (
+          <>
+            <span className="bit-dock-divider" aria-hidden="true" />
+            <button
+              type="button"
+              className="dock-toggle-pill"
+              aria-pressed={!!hot}
+              onClick={onToggleHot}
+            >
+              <Crosshair size={13} aria-hidden="true" />
+              <span>折纸热点</span>
+            </button>
+          </>
+        )}
       </div>
-      <label>
-        <Sun size={16} />
-        <select
-          aria-label="影棚灯光"
-          value={flow.lighting}
-          onChange={(e) => flow.setLighting(e.target.value as Flow["lighting"])}
-        >
-          {Object.entries(lightingNames).map(([id, label]) => (
-            <option value={id} key={id}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
     </div>
   );
 }

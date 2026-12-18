@@ -1,0 +1,510 @@
+/* ── SUPER A 6.0 · Zero-Dep React Bits + GSAP 3.15 Minimalist Dark Kit ── */
+
+/* 1. SpotlightCard */
+.bit-spotlight-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--radius-md, 6px);
+  border: 1px solid var(--hair-default, rgba(255, 255, 255, 0.12));
+  background: var(--bg-elevated, #12151C);
+  color: var(--ink-primary, #F4F6F9);
+  --spot-x: 0;
+  --spot-y: 0;
+  --spot-alpha: 0;
+  --spot-size: 240px;
+  --spot-color: rgba(255, 255, 255, 0.065);
+  --spot-border-color: rgba(255, 255, 255, 0.24);
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+[data-theme="light"] .bit-spotlight-card {
+  --spot-color: rgba(15, 23, 32, 0.045);
+  --spot-border-color: rgba(15, 23, 32, 0.22);
+}
+
+.bit-spotlight-card::before,
+.bit-spotlight-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--spot-alpha, 0);
+}
+
+/* Soft radial sheen overlay */
+.bit-spotlight-card::before {
+  z-index: 1;
+  background: radial-gradient(
+    var(--spot-size) circle at calc(var(--spot-x) * 1px) calc(var(--spot-y) * 1px),
+    var(--spot-color),
+    transparent 70%
+  );
+}
+
+/* 1px specular border highlight via mask-composite */
+.bit-spotlight-card::after {
+  z-index: 2;
+  padding: 1px;
+  background: radial-gradient(
+    calc(var(--spot-size) * 0.85) circle at calc(var(--spot-x) * 1px) calc(var(--spot-y) * 1px),
+    var(--spot-border-color),
+    transparent 68%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+.bit-spotlight-card[data-active="true"] {
+  border-color: var(--accent-telemetry-border, rgba(85, 219, 214, 0.34));
+  background: color-mix(
+    in srgb,
+    var(--accent-telemetry, #55DBD6) 6%,
+    var(--bg-elevated, #12151C)
+  );
+}
+
+/* 2. MagneticButton */
+.bit-magnetic-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 13px;
+  border-radius: var(--radius-xs, 4px);
+  border: 1px solid var(--hair-default, rgba(255, 255, 255, 0.12));
+  background: var(--bg-elevated, #12151C);
+  color: var(--ink-primary, #F4F6F9);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.bit-magnetic-btn[data-specular="true"]::before {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.34),
+    transparent
+  );
+  pointer-events: none;
+  opacity: 0.72;
+}
+
+[data-theme="light"] .bit-magnetic-btn[data-specular="true"]::before {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.75),
+    transparent
+  );
+}
+
+.bit-magnetic-inner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  will-change: transform;
+}
+
+.bit-magnetic-btn--primary {
+  background: var(--ink-primary, #F4F6F9);
+  border-color: var(--ink-primary, #F4F6F9);
+  color: var(--bg-void, #050608);
+  font-weight: 650;
+}
+
+.bit-magnetic-btn--primary:enabled:hover {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #050608;
+}
+
+[data-theme="light"] .bit-magnetic-btn--primary {
+  background: #14181F;
+  border-color: #14181F;
+  color: #FFFFFF;
+}
+
+[data-theme="light"] .bit-magnetic-btn--primary:enabled:hover {
+  background: #232A36;
+  border-color: #232A36;
+  color: #FFFFFF;
+}
+
+.bit-magnetic-btn--outline {
+  background: var(--bg-elevated, #12151C);
+  border-color: var(--hair-default, rgba(255, 255, 255, 0.12));
+  color: var(--ink-primary, #F4F6F9);
+}
+
+.bit-magnetic-btn--outline:enabled:hover {
+  background: var(--bg-hover, #181C25);
+  border-color: var(--hair-strong, rgba(255, 255, 255, 0.24));
+}
+
+.bit-magnetic-btn--ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-secondary, #9AA1AE);
+}
+
+.bit-magnetic-btn--ghost:enabled:hover {
+  background: var(--bg-hover, #181C25);
+  border-color: var(--hair-subtle, rgba(255, 255, 255, 0.07));
+  color: var(--ink-primary, #F4F6F9);
+}
+
+.bit-magnetic-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* 3. BlurText */
+.bit-blur-text {
+  display: inline-block;
+}
+
+.bit-blur-seg-mask {
+  display: inline-block;
+  overflow: clip;
+  vertical-align: bottom;
+}
+
+.bit-blur-seg {
+  display: inline-block;
+  white-space: pre;
+}
+
+/* 4. GlareSwatch */
+.bit-glare-swatch {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--radius-xs, 4px);
+  border: 1px solid var(--hair-default, rgba(255, 255, 255, 0.12));
+  background: var(--bg-elevated, #12151C);
+  color: var(--ink-primary, #F4F6F9);
+  cursor: pointer;
+  --glare-angle: 125deg;
+  --glare-opacity: 0.16;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.bit-glare-swatch::after {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(
+    var(--glare-angle),
+    transparent 35%,
+    rgba(255, 255, 255, var(--glare-opacity)) 50%,
+    transparent 65%
+  );
+  transform: translateX(-115%);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bit-glare-swatch:enabled:hover::after,
+.bit-glare-swatch:enabled:focus-visible::after {
+  transform: translateX(115%);
+}
+
+.bit-glare-swatch:enabled:hover {
+  border-color: var(--hair-strong, rgba(255, 255, 255, 0.24));
+}
+
+.bit-glare-swatch[data-active="true"] {
+  border-color: var(--accent-telemetry, #55DBD6);
+  background: color-mix(
+    in srgb,
+    var(--accent-telemetry, #55DBD6) 9%,
+    var(--bg-elevated, #12151C)
+  );
+}
+
+/* 5. StudioDock */
+.bit-studio-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--bg-glass, rgba(14, 17, 23, 0.78));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--hair-default, rgba(255, 255, 255, 0.12));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
+  max-width: calc(100% - 24px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+[data-theme="light"] .bit-studio-dock {
+  box-shadow: 0 8px 24px rgba(15, 23, 32, 0.12);
+}
+
+.bit-studio-dock::-webkit-scrollbar {
+  display: none;
+}
+
+.bit-dock-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--hair-default, rgba(255, 255, 255, 0.12));
+  flex-shrink: 0;
+}
+
+.bit-dock-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-pill, 999px);
+  background: transparent;
+  color: var(--ink-secondary, #9AA1AE);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transform-origin: center bottom;
+  transition: color 0.15s ease;
+}
+
+.bit-dock-item:hover {
+  color: var(--ink-primary, #F4F6F9);
+}
+
+.bit-dock-item[data-active="true"] {
+  color: var(--ink-primary, #F4F6F9);
+}
+
+.bit-dock-indicator {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--accent-telemetry-tint, rgba(85, 219, 214, 0.12));
+  border: 1px solid var(--accent-telemetry-border, rgba(85, 219, 214, 0.34));
+  pointer-events: none;
+  z-index: 0;
+}
+
+.bit-dock-item-inner {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.bit-dock-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 6. DecryptedMetric */
+.bit-decrypted-metric {
+  font-family: var(--font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+/* 7. FlipTabs */
+.bit-flip-tabs {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bit-flip-tabs--pill {
+  padding: 2px;
+  border-radius: var(--radius-xs, 4px);
+  background: var(--bg-panel-deep, #080A0E);
+  border: 1px solid var(--hair-subtle, rgba(255, 255, 255, 0.07));
+}
+
+.bit-flip-tabs--underline {
+  gap: 4px;
+  border-bottom: 1px solid var(--hair-subtle, rgba(255, 255, 255, 0.07));
+}
+
+.bit-flip-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--ink-secondary, #9AA1AE);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.bit-flip-tab:hover:not(:disabled) {
+  color: var(--ink-primary, #F4F6F9);
+}
+
+.bit-flip-tab[data-active="true"] {
+  color: var(--ink-primary, #F4F6F9);
+}
+
+.bit-flip-tabs--pill .bit-flip-tab[data-active="true"] {
+  color: var(--bg-void, #050608);
+  font-weight: 650;
+}
+
+.bit-flip-tabs--pill .bit-flip-tabs-indicator {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 3px;
+  background: var(--ink-primary, #F4F6F9);
+  pointer-events: none;
+}
+
+.bit-flip-tabs--underline .bit-flip-tabs-indicator {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: -1px;
+  height: 2px;
+  z-index: 0;
+  border-radius: 1px;
+  background: var(--accent-telemetry, #55DBD6);
+  pointer-events: none;
+}
+
+.bit-flip-tab-content {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bit-flip-tab-badge {
+  font-family: var(--font-mono, monospace);
+  font-size: 10.5px;
+  opacity: 0.72;
+}
+
+/* 8. AnimatedPanel */
+.bit-animated-panel {
+  min-width: 0;
+}
+
+/* 9. ShinyBadge */
+.bit-shiny-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--hair-default, rgba(255, 255, 255, 0.12));
+  background: var(--bg-elevated, #12151C);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  white-space: nowrap;
+  --shiny-speed: 4s;
+}
+
+.bit-shiny-badge.is-active {
+  border-color: var(--accent-telemetry-border, rgba(85, 219, 214, 0.34));
+  background: var(--accent-telemetry-tint, rgba(85, 219, 214, 0.12));
+}
+
+.bit-shiny-text {
+  color: var(--ink-secondary, #9AA1AE);
+}
+
+.bit-shiny-badge.is-active .bit-shiny-text {
+  background: linear-gradient(
+    110deg,
+    var(--ink-secondary, #9AA1AE) 20%,
+    #ffffff 48%,
+    var(--accent-telemetry, #55DBD6) 54%,
+    var(--ink-secondary, #9AA1AE) 80%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: bit-shiny-sweep var(--shiny-speed, 4s) linear infinite;
+}
+
+[data-theme="light"] .bit-shiny-badge.is-active .bit-shiny-text {
+  background: linear-gradient(
+    110deg,
+    #38454B 20%,
+    #0C7C7E 48%,
+    #14181F 54%,
+    #38454B 80%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes bit-shiny-sweep {
+  0% {
+    background-position: 120% 0;
+  }
+  100% {
+    background-position: -120% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bit-glare-swatch::after {
+    transition: none;
+    display: none;
+  }
+  .bit-shiny-badge.is-active .bit-shiny-text {
+    animation: none;
+    background: none;
+    -webkit-background-clip: initial;
+    background-clip: initial;
+    color: var(--accent-telemetry, #55DBD6);
+  }
+}

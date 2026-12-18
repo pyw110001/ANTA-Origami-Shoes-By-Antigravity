@@ -1,77 +1,94 @@
 :root {
   color-scheme: dark;
 
-  /* ── SpaceX Aerospace / Mission Control Dark Design System Tokens ── */
-  --bg-canvas: #000000;
-  --bg-surface: #07080A;
-  --bg-elevated: #0E1014;
-  --bg-panel-deep: #040507;
-  --bg-glass: rgba(7, 8, 10, 0.86);
-  --bg-glass-strong: rgba(5, 6, 8, 0.94);
-  --bg-hover: rgba(255, 255, 255, 0.06);
-  --bg-active-soft: rgba(255, 255, 255, 0.10);
+  /* ── SUPER A 6.0 Obsidian Minimalist Dark Studio Design Tokens ── */
+  --bg-void: #050608;
+  --bg-canvas: var(--bg-void);
+  --bg-surface: #0B0D11;
+  --bg-elevated: #12151C;
+  --bg-panel-deep: #080A0E;
+  --bg-glass: rgba(14, 17, 23, 0.78);
+  --bg-glass-strong: rgba(11, 13, 17, 0.90);
+  --bg-hover: #181C25;
+  --bg-active-soft: rgba(255, 255, 255, 0.08);
 
-  --border-hairline: rgba(255, 255, 255, 0.11);
-  --border-subtle: rgba(255, 255, 255, 0.18);
-  --border-strong: rgba(255, 255, 255, 0.36);
+  /* ── 1px Structural Hairlines ── */
+  --hair-subtle: rgba(255, 255, 255, 0.07);
+  --hair-default: rgba(255, 255, 255, 0.12);
+  --hair-strong: rgba(255, 255, 255, 0.24);
+  --border-hairline: var(--hair-subtle);
+  --border-subtle: var(--hair-default);
+  --border-strong: var(--hair-strong);
 
-  --ink-primary: #FFFFFF;
-  --ink-secondary: #B8C0CC;
-  --ink-muted: #7B8494;
-  --ink-faint: #4B5362;
+  /* ── Monochrome Ink Hierarchy ── */
+  --ink-primary: #F4F6F9;
+  --ink-secondary: #9AA1AE;
+  --ink-muted: #5F6775;
+  --ink-faint: #464D59;
 
-  /* ── Restrained Aerospace Accents (monochrome inverted white + fine telemetry) ── */
-  --accent-white: #FFFFFF;
-  --accent-cyan: #E2E8F0;
-  --accent-cyan-hover: #FFFFFF;
-  --accent-cyan-tint: rgba(255, 255, 255, 0.08);
-  --accent-cyan-border: rgba(255, 255, 255, 0.36);
-  --accent-telemetry: #38BDF8;
+  /* ── Restrained Telemetry & Review Accents ── */
+  --accent-white: #F4F6F9;
+  --accent-telemetry: #55DBD6;
+  --accent-telemetry-tint: rgba(85, 219, 214, 0.12);
+  --accent-telemetry-border: rgba(85, 219, 214, 0.34);
+  --accent-warn: #E8B86D;
 
-  --accent-teal: #2DD4BF;
-  --accent-amber: #F59E0B;
-  --accent-amber-tint: rgba(245, 158, 11, 0.10);
-  --accent-amber-border: rgba(245, 158, 11, 0.38);
+  --accent-cyan: #D8DFE8;
+  --accent-cyan-hover: #F4F6F9;
+  --accent-cyan-tint: rgba(85, 219, 214, 0.10);
+  --accent-cyan-border: rgba(85, 219, 214, 0.34);
 
-  --danger: #EF4444;
-  --danger-tint: rgba(239, 68, 68, 0.12);
-  --danger-border: rgba(239, 68, 68, 0.42);
+  --accent-teal: #55DBD6;
+  --accent-amber: #E8B86D;
+  --accent-amber-tint: rgba(232, 184, 109, 0.11);
+  --accent-amber-border: rgba(232, 184, 109, 0.36);
 
-  /* ── Sharp Architectural Geometry (No Glow Blobs) ── */
+  --danger: #E86A6A;
+  --danger-tint: rgba(232, 106, 106, 0.12);
+  --danger-border: rgba(232, 106, 106, 0.40);
+
+  /* ── Harmonized Minimalist Geometry ── */
   --shadow-panel: none;
-  --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.88), 0 0 0 1px rgba(255, 255, 255, 0.14);
+  --shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.72), 0 0 0 1px var(--hair-default);
   --shadow-glow-cyan: none;
 
-  --radius-xs: 2px;
-  --radius-sm: 3px;
-  --radius-md: 4px;
-  --radius-lg: 6px;
-  --radius-pill: 2px;
+  --radius-xs: 4px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-pill: 999px;
 
   /* ── Shell Geometry Contracts ── */
-  --header-height: 46px;
-  --footer-height: 22px;
+  --header-height: 50px;
+  --footer-height: 24px;
   --shell-gutter-y: 8px;
   --shell-gutter-x: 10px;
 
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
 
-  /* ── Legacy semantic aliases (keeps connected/solid/cmf/journey sheets SpaceX-dark) ── */
+  /* ── Legacy semantic aliases (unifies connected/solid/cmf/journey/studio sheets) ── */
   --paper: var(--bg-surface);
   --surface: var(--bg-elevated);
   --ink: var(--ink-primary);
   --muted: var(--ink-muted);
-  --stroke: var(--border-hairline);
-  --deep-stroke: var(--border-subtle);
+  --stroke: var(--hair-subtle);
+  --deep-stroke: var(--hair-default);
   --accent: var(--accent-white);
   --accent-hover: var(--accent-cyan);
   --accent-tint: var(--bg-active-soft);
   --blue: var(--accent-telemetry);
+  --aqua: var(--accent-telemetry);
+  --accent6: var(--accent-telemetry);
+  --warm6: var(--bg-void);
+  --graph: var(--ink-primary);
+  --sub: var(--ink-secondary);
+  --hair: var(--hair-default);
+  --soft: var(--bg-elevated);
 
   font-family: var(--font-sans);
   color: var(--ink-primary);
-  background-color: var(--bg-canvas);
+  background-color: var(--bg-void);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -115,7 +132,7 @@ button:disabled, input:disabled, select:disabled {
 }
 
 button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible {
-  outline: 1px solid var(--accent-white);
+  outline: 1.5px solid var(--accent-telemetry);
   outline-offset: 2px;
 }
 
@@ -128,6 +145,45 @@ summary {
 }
 summary::-webkit-details-marker {
   display: none;
+}
+
+/* ── Restored Crisp Animated Disclosure Chevrons for Accordion <details> ── */
+details:not(.export-menu):not(.outline-controls) > summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 22px;
+  user-select: none;
+}
+
+details:not(.export-menu):not(.outline-controls) > summary::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--ink-secondary);
+  border-bottom: 1.5px solid var(--ink-secondary);
+  transform: translateY(-65%) rotate(45deg);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.15s ease;
+  pointer-events: none;
+}
+
+details:not(.export-menu):not(.outline-controls)[open] > summary::after {
+  transform: translateY(-35%) rotate(-135deg);
+  border-color: var(--ink-primary);
+}
+
+details:not(.export-menu):not(.outline-controls) > summary:hover::after {
+  border-color: var(--ink-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  details:not(.export-menu):not(.outline-controls) > summary::after {
+    transition: none;
+  }
 }
 
 svg {

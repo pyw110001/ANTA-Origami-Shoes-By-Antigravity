@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Plus, PanelLeftClose, Check } from "lucide-react";
+import { Plus, PanelLeftClose, Check, Eye } from "lucide-react";
 import { templates, template, freeze, seriesOf, tasks, sampleState, blankTask, plan } from "../portfolio.ts";
 import { Swatches, strategies } from "../StudioStage.tsx";
 import { FOLD_TELEMETRY } from "../journey/journeyData.ts";
 import { rangeLabel, versionName } from "../StudioWorkspace.tsx";
 import type { Flow } from "../WorkbenchShell.tsx";
+import { GlareSwatch, MagneticButton, ShinyBadge, SpotlightCard } from "../ui/bits/index.ts";
 import {
   KNIT_PRESETS,
   MATERIALS,
@@ -15,7 +16,9 @@ import {
   type CmfVariant,
   type TrialTask,
 } from "./cmfProject.ts";
+
 type Props = { project: CmfProject; flow: Flow; change: (v: CmfVariant, key?: string) => void };
+
 const mix = (source: string, target: string, t: number) =>
   "#" +
   [1, 3, 5]
@@ -25,6 +28,7 @@ const mix = (source: string, target: string, t: number) =>
         .padStart(2, "0"),
     )
     .join("");
+
 export function DesignRail({ flow, project, change, collapse }: Props & { collapse: () => void }) {
   const r = project.variants[flow.variant],
     { manifest: m } = project.asset,
@@ -42,7 +46,9 @@ export function DesignRail({ flow, project, change, collapse }: Props & { collap
     accent: ids.filter((x) => /bridge|laces/.test(x)),
   };
   const group = roles[pool],
-    source = r.assignments["upper.vamp"]?.color ?? a.color;
+    source = r.assignments["upper.vamp"]?.color ?? a.color,
+    activeGroupColor = (r.assignments[group[0]]?.color ?? a.color).toLowerCase();
+
   const tint = (target: string, t = 1, keys = group) =>
     change(
       {
@@ -56,122 +62,198 @@ export function DesignRail({ flow, project, change, collapse }: Props & { collap
       },
       "tint-" + keys.join(),
     );
+
   function create() {
     flow.setBook((b) => freeze(b, project, flow.variant, flow.region));
     change({ ...structuredClone(r), series: crypto.randomUUID(), name: "新方向 " + (latest.length + 1) });
   }
+
   return (
-    <aside className="rail6">
-      <div>
+    <aside className="rail6 cmf-rail" aria-label="设计方案栏">
+      <div className="cmf-rail-head">
         <h3>设计方案</h3>
-        <button aria-label="收起方案栏" onClick={collapse}>
-          <PanelLeftClose size={16} />
+        <button
+          type="button"
+          className="cmf-rail-collapse"
+          aria-label="收起方案栏"
+          title="收起方案栏"
+          onClick={collapse}
+        >
+          <PanelLeftClose size={15} aria-hidden="true" />
         </button>
       </div>
+
       <input
+        className="cmf-rail-input"
         maxLength={40}
         aria-label="工作方案名称"
+        placeholder="输入方案名称"
         value={r.name}
         onChange={(e) => change({ ...r, name: e.target.value }, "title")}
       />
-      {latest.map((c) => (
-        <button
-          className="version-chip"
-          key={c.id}
-          onClick={() => flow.restore(c)}
-          aria-pressed={seriesOf(c) === (r.series ?? "slot-" + flow.variant)}
-        >
-          <span>
-            {versionName(c)}
-            {p.primary === c.id ? " · 主推" : ""}
-          </span>
-          <Swatches recipe={c.recipe} />
-        </button>
-      ))}
-      <div>
-        <button className="outline6" onClick={create}>
-          <Plus size={14} />
-          新建
-        </button>
-        <button className="cta6" onClick={() => flow.pin()}>
-          保存版本
-        </button>
-      </div>
-      <details>
-        <summary>历史版本 · {vs.length}</summary>
-        {vs.map((c) => (
-          <button className="version-chip" key={c.id} onClick={() => flow.restore(c)}>
-            {versionName(c)}
-            {c.id === p.primary ? "　主推" : ""}
-            <Swatches recipe={c.recipe} />
-          </button>
-        ))}
-      </details>
-      {shoeFold(m) && !templates.every((_, i) => latest.some((v) => v.recipe.series === "template-" + i)) && (
-        <details>
-          <summary>通勤设计模板</summary>
-          {templates.map((name, i) => (
-            <button
-              key={name}
-              onClick={() => {
-                flow.setBook((b) => freeze(b, project, flow.variant, flow.region));
-                change(template(project, i));
-                flow.patch({ shield: false });
-              }}
+
+      <div className="cmf-version-list" role="group" aria-label="系列版本">
+        {latest.map((c) => {
+          const isCurrent = seriesOf(c) === (r.series ?? "slot-" + flow.variant);
+          const isPrimary = p.primary === c.id;
+          return (
+            <SpotlightCard
+              as="button"
+              key={c.id}
+              active={isCurrent}
+              spotlightSize={180}
+              className="version-chip cmf-version-card"
+              onClick={() => flow.restore(c)}
+              aria-pressed={isCurrent}
             >
-              {name}
-            </button>
+              <span className="cmf-version-card-head">
+                <span className="cmf-version-card-name">{versionName(c)}</span>
+                {isPrimary && <span className="cmf-version-primary">主推</span>}
+              </span>
+              <Swatches recipe={c.recipe} />
+            </SpotlightCard>
+          );
+        })}
+      </div>
+
+      <div className="cmf-rail-actions">
+        <MagneticButton variant="outline" className="outline6 cmf-rail-btn" maxOffset={3} onClick={create}>
+          <Plus size={13} aria-hidden="true" />
+          <span>新建</span>
+        </MagneticButton>
+        <MagneticButton variant="primary" className="cta6 cmf-rail-btn" maxOffset={3} onClick={() => flow.pin()}>
+          <span>保存版本</span>
+        </MagneticButton>
+      </div>
+
+      <details className="cmf-rail-details">
+        <summary>
+          <span>历史版本</span>
+          <span className="cmf-rail-count technical">{vs.length}</span>
+        </summary>
+        <div className="cmf-rail-details-body">
+          {vs.map((c) => (
+            <GlareSwatch
+              className="version-chip cmf-history-chip"
+              key={c.id}
+              active={c.id === p.primary}
+              onClick={() => flow.restore(c)}
+            >
+              <span className="cmf-version-card-head">
+                <span className="cmf-version-card-name">{versionName(c)}</span>
+                {c.id === p.primary && <span className="cmf-version-primary">主推</span>}
+              </span>
+              <Swatches recipe={c.recipe} />
+            </GlareSwatch>
           ))}
+        </div>
+      </details>
+
+      {shoeFold(m) && !templates.every((_, i) => latest.some((v) => v.recipe.series === "template-" + i)) && (
+        <details className="cmf-rail-details">
+          <summary>
+            <span>通勤设计模板</span>
+          </summary>
+          <div className="cmf-rail-details-body cmf-template-list">
+            {templates.map((name, i) => (
+              <button
+                type="button"
+                className="cmf-template-btn"
+                key={name}
+                onClick={() => {
+                  flow.setBook((b) => freeze(b, project, flow.variant, flow.region));
+                  change(template(project, i));
+                  flow.patch({ shield: false });
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
         </details>
       )}
-      <h3>联动配色</h3>
-      <select aria-label="配色范围" value={pool} onChange={(e) => setPool(e.target.value)}>
-        <option value="custom">当前分区与多选</option>
-        <option value="main">主色 · 鞋面</option>
-        <option value="secondary">辅色 · 中底</option>
-        <option value="accent">强调色 · 桥与鞋带</option>
-      </select>
-      <details>
-        <summary>影响 {group.length} 个分区</summary>
-        {m.regions.map((f) => (
-          <label key={f.id}>
-            <input
-              type="checkbox"
-              checked={group.includes(f.id)}
-              disabled={pool !== "custom" || f.id === flow.region}
-              onChange={(e) =>
-                choose(e.target.checked ? [...selected, f.id] : selected.filter((x) => x !== f.id))
-              }
-            />{" "}
-            {f.label}
-          </label>
-        ))}
-      </details>
-      <input
-        type="color"
-        disabled={!group.length}
-        value={r.assignments[group[0]]?.color ?? a.color}
-        aria-label="批量着色"
-        onChange={(e) => tint(e.target.value)}
-      />
-      <div className="region-swatches">
-        {m.regions.map((f) => (
-          <button
-            key={f.id}
-            style={{ background: r.assignments[f.id].color }}
-            title={"取色 · " + f.label}
-            aria-label={"取色 · " + f.label}
-            onClick={() => tint(r.assignments[f.id].color)}
+
+      <div className="cmf-rail-section">
+        <h3 className="cmf-rail-section-title">联动配色</h3>
+        <select
+          className="cmf-rail-select"
+          aria-label="配色范围"
+          value={pool}
+          onChange={(e) => setPool(e.target.value)}
+        >
+          <option value="custom">当前分区与多选</option>
+          <option value="main">主色 · 鞋面</option>
+          <option value="secondary">辅色 · 中底</option>
+          <option value="accent">强调色 · 桥与鞋带</option>
+        </select>
+
+        <details className="cmf-rail-details cmf-rail-details--compact">
+          <summary>
+            <span>影响 {group.length} 个分区</span>
+          </summary>
+          <div className="cmf-rail-checks">
+            {m.regions.map((f) => (
+              <label key={f.id} className="cmf-rail-check">
+                <input
+                  type="checkbox"
+                  checked={group.includes(f.id)}
+                  disabled={pool !== "custom" || f.id === flow.region}
+                  onChange={(e) =>
+                    choose(e.target.checked ? [...selected, f.id] : selected.filter((x) => x !== f.id))
+                  }
+                />
+                <span>{f.label}</span>
+              </label>
+            ))}
+          </div>
+        </details>
+
+        <label className="cmf-bulk-color" data-disabled={!group.length ? "true" : undefined}>
+          <span className="cmf-bulk-swatch" style={{ background: activeGroupColor }} aria-hidden="true" />
+          <span className="cmf-bulk-hex technical">{activeGroupColor.toUpperCase()}</span>
+          <span className="cmf-bulk-caption">批量着色</span>
+          <input
+            type="color"
+            className="cmf-bulk-native"
+            disabled={!group.length}
+            value={activeGroupColor}
+            aria-label="批量着色"
+            onChange={(e) => tint(e.target.value)}
           />
-        ))}
+        </label>
+
+        <div className="region-swatches cmf-region-swatches" role="group" aria-label="快速取色">
+          {m.regions.map((f) => (
+            <button
+              type="button"
+              key={f.id}
+              style={{ background: r.assignments[f.id].color }}
+              title={"取色 · " + f.label}
+              aria-label={"取色 · " + f.label}
+              onClick={() => tint(r.assignments[f.id].color)}
+            />
+          ))}
+        </div>
+
+        <div className="cmf-harmony-grid" role="group" aria-label="配色协调快捷动作">
+          <button type="button" className="cmf-harmony-btn" onClick={() => tint(source)}>
+            取鞋面色
+          </button>
+          <button type="button" className="cmf-harmony-btn" onClick={() => tint(source, 0.66)}>
+            低对比
+          </button>
+          <button type="button" className="cmf-harmony-btn" onClick={() => tint(source, 0.78, ids)}>
+            同色系
+          </button>
+          <button type="button" className="cmf-harmony-btn" onClick={() => tint("#b99b62", 1, roles.accent)}>
+            局部强调
+          </button>
+        </div>
       </div>
-      <button onClick={() => tint(source)}>取鞋面色</button>
-      <button onClick={() => tint(source, 0.66)}>低对比</button>
-      <button onClick={() => tint(source, 0.78, ids)}>同色系</button>
-      <button onClick={() => tint("#b99b62", 1, roles.accent)}>局部强调</button>
     </aside>
   );
 }
+
 export function RangeHint({ project, flow, preview }: Omit<Props, "change"> & { preview: () => void }) {
   const m = project.asset.manifest,
     fold = shoeFold(m),
@@ -180,34 +262,43 @@ export function RangeHint({ project, flow, preview }: Omit<Props, "change"> & { 
           (x) => x.id === flow.feature && x.region === flow.region,
         )
       : null;
+  const focusName = f?.label ?? m.regions.find((x) => x.id === flow.region)?.label ?? "";
+  const scope = rangeLabel(m, flow.region);
   return (
-    <div className="range-hint6">
-      <b>观察　{f?.label ?? m.regions.find((x) => x.id === flow.region)?.label}</b>
-      <span>着色　{rangeLabel(m, flow.region)}</span>
-      <button type="button" onClick={preview}>
-        预览范围
+    <div className="range-hint6 cmf-range-banner">
+      <ShinyBadge className="cmf-range-badge">{focusName}</ShinyBadge>
+      <span className="cmf-range-scope" title={`着色 · ${scope}`}>
+        着色 · {scope}
+      </span>
+      <button type="button" className="cmf-range-preview" onClick={preview} title="在 3D 视口高亮着色范围">
+        <Eye size={11} aria-hidden="true" />
+        <span>预览范围</span>
       </button>
     </div>
   );
 }
+
 export function Samples({ a, edit }: { a: CmfAssignment; edit: (change: Partial<CmfAssignment>) => void }) {
   return (
-    <div className="samples6">
+    <div className="samples6 cmf-samples" role="group" aria-label="材质表面样板">
       {(a.knit ? KNIT_PRESETS : (["foam", "weave", "rubber", "film"] as const)).map((k) => (
-        <button
+        <GlareSwatch
           key={k}
+          active={a.material === k}
+          className="cmf-sample-chip"
           data-mat={k}
           title={MATERIALS[k].label}
           aria-pressed={a.material === k}
           onClick={() => edit({ material: k, repeatMm: MATERIALS[k].repeatMm })}
         >
-          <i style={{ backgroundColor: a.color }} />
-          {MATERIALS[k].label}
-        </button>
+          <i style={{ backgroundColor: a.color }} aria-hidden="true" />
+          <span>{MATERIALS[k].label}</span>
+        </GlareSwatch>
       ))}
     </div>
   );
 }
+
 export function Tasks({
   flow,
   project,
@@ -218,80 +309,115 @@ export function Tasks({
     a = r.assignments[flow.region],
     items = tasks(r, flow.review.shield),
     fold = shoeFold(project.asset.manifest);
+
   function revise(k: string, patch: Partial<TrialTask>) {
     const t = { ...(r.tasks?.[k] ?? blankTask()), ...patch };
     if (t.status === "已验证" && !t.record.trim()) t.status = "待确认";
     change({ ...r, tasks: { ...r.tasks, [k]: t } }, "task-" + k);
   }
+
   return (
-    <div className="tasks6">
-      <h3>工艺与打样</h3>
-      <p>{fold ? strategies[fold].risk : "实验装配需独立打样。"} 弯折区的印刷与覆膜需要样件确认。</p>
-      <strong className={a.recheck ? "warn6" : ""}>{sampleState(a)}</strong>
-      <label>
-        材料编号
-        <input
-          maxLength={80}
-          value={a.materialCode}
-          onChange={(e) => edit({ materialCode: e.target.value })}
-        />
-      </label>
-      <label>
-        实物样号
-        <input
-          maxLength={80}
-          value={a.sampleId}
-          onChange={(e) => edit({ sampleId: e.target.value, recheck: true })}
-        />
-      </label>
-      <label>
-        工艺备注
-        <input maxLength={120} value={a.process} onChange={(e) => edit({ process: e.target.value })} />
-      </label>
-      {a.recheck && (
-        <button className="outline6" disabled={!a.sampleId.trim()} onClick={() => edit({ recheck: false })}>
-          <Check size={14} />
-          复核并关联样板
-        </button>
-      )}
-      <h4>
-        打样清单　{items.filter((t) => t.status === "已验证").length} / {items.length}
-      </h4>
-      {items.map((t) => (
-        <details key={t.label}>
-          <summary>
-            {t.label}
-            <span className={t.status === "需修改" ? "red6" : t.status === "待确认" ? "warn6" : ""}>
-              {t.status}
-            </span>
-          </summary>
-          {(["owner", "sample", "date", "record"] as const).map((k, i) => (
-            <label key={k}>
-              {["负责人", "样号", "日期", "验证记录"][i]}
-              <input
-                type={k === "date" ? "date" : "text"}
-                maxLength={i === 3 ? 1000 : 80}
-                value={t[k]}
-                onChange={(e) => revise(t.label, { [k]: e.target.value })}
-              />
-            </label>
-          ))}
-          <label>
-            验证状态
-            <select
-              value={t.status}
-              onChange={(e) => revise(t.label, { status: e.target.value as TrialTask["status"] })}
-            >
-              {taskStates.map((v) => (
-                <option key={v} disabled={v === "已验证" && !t.record.trim()}>
-                  {v}
-                </option>
-              ))}
-            </select>
+    <div className="tasks6 cmf-tasks">
+      <div className="cmf-tasks-card">
+        <div className="cmf-tasks-head">
+          <h3>工艺与打样</h3>
+          <strong className={"cmf-tasks-state " + (a.recheck ? "warn6" : "")}>{sampleState(a)}</strong>
+        </div>
+        <p className="cmf-tasks-note">
+          {fold ? strategies[fold].risk : "实验装配需独立打样。"} 弯折区的印刷与覆膜需要样件确认。
+        </p>
+
+        <div className="cmf-grid-2">
+          <label className="cmf-field">
+            <span className="cmf-field-label">材料编号</span>
+            <input
+              maxLength={80}
+              value={a.materialCode}
+              onChange={(e) => edit({ materialCode: e.target.value })}
+            />
           </label>
-          {!t.record.trim() && <p>填写验证记录后方可标为已验证。</p>}
-        </details>
-      ))}
+          <label className="cmf-field">
+            <span className="cmf-field-label">实物样号</span>
+            <input
+              maxLength={80}
+              value={a.sampleId}
+              onChange={(e) => edit({ sampleId: e.target.value, recheck: true })}
+            />
+          </label>
+        </div>
+
+        <label className="cmf-field">
+          <span className="cmf-field-label">工艺备注</span>
+          <input maxLength={120} value={a.process} onChange={(e) => edit({ process: e.target.value })} />
+        </label>
+
+        {a.recheck && (
+          <MagneticButton
+            variant="outline"
+            className="outline6 cmf-recheck-btn"
+            maxOffset={3}
+            disabled={!a.sampleId.trim()}
+            onClick={() => edit({ recheck: false })}
+          >
+            <Check size={13} aria-hidden="true" />
+            <span>复核并关联样板</span>
+          </MagneticButton>
+        )}
+      </div>
+
+      <div className="cmf-tasks-list-card">
+        <div className="cmf-tasks-head">
+          <h4>打样清单</h4>
+          <span className="technical cmf-tasks-ratio">
+            {items.filter((t) => t.status === "已验证").length} / {items.length}
+          </span>
+        </div>
+
+        <div className="cmf-tasks-accordions">
+          {items.map((t) => (
+            <details key={t.label} className="cmf-task-item">
+              <summary>
+                <span className="cmf-task-label">{t.label}</span>
+                <span
+                  className={
+                    "cmf-task-status " +
+                    (t.status === "需修改" ? "red6" : t.status === "待确认" ? "warn6" : "ok6")
+                  }
+                >
+                  {t.status}
+                </span>
+              </summary>
+              <div className="cmf-task-fields">
+                {(["owner", "sample", "date", "record"] as const).map((k, i) => (
+                  <label key={k} className="cmf-field">
+                    <span className="cmf-field-label">{["负责人", "样号", "日期", "验证记录"][i]}</span>
+                    <input
+                      type={k === "date" ? "date" : "text"}
+                      maxLength={i === 3 ? 1000 : 80}
+                      value={t[k]}
+                      onChange={(e) => revise(t.label, { [k]: e.target.value })}
+                    />
+                  </label>
+                ))}
+                <label className="cmf-field">
+                  <span className="cmf-field-label">验证状态</span>
+                  <select
+                    value={t.status}
+                    onChange={(e) => revise(t.label, { status: e.target.value as TrialTask["status"] })}
+                  >
+                    {taskStates.map((v) => (
+                      <option key={v} disabled={v === "已验证" && !t.record.trim()}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {!t.record.trim() && <p className="cmf-task-hint">填写验证记录后方可标为已验证。</p>}
+              </div>
+            </details>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

@@ -5,6 +5,8 @@ import {
   ChevronRight,
   ArrowUp,
   ArrowDown,
+  Eye,
+  EyeOff,
   Printer,
   FileSpreadsheet,
   Presentation,
@@ -27,6 +29,17 @@ import {
   type Sheet,
 } from "./StudioStage.tsx";
 import type { StudioProps } from "./StudioWorkspace.tsx";
+import { Observer } from "./motion/gsapSetup.ts";
+import {
+  AnimatedPanel,
+  BlurText,
+  DecryptedMetric,
+  MagneticButton,
+  ShinyBadge,
+  SpotlightCard,
+  StudioDock,
+  type StudioDockItem,
+} from "./ui/bits/index.ts";
 type Page = Plan["pages"][number];
 type Shots = Record<string, string>;
 const label = (c: Candidate) => c.recipe.name + " · v" + (c.revision ?? 1);
@@ -71,6 +84,8 @@ function Slide({
   active,
   view,
   choose,
+  animateTitle = false,
+  slideTrigger,
 }: {
   props: StudioProps;
   page: Page;
@@ -78,6 +93,8 @@ function Slide({
   active?: Candidate;
   view?: CmfView;
   choose?: (id: string) => void;
+  animateTitle?: boolean;
+  slideTrigger?: string | number;
 }) {
   const { m, s, p, list, c, spec, name, pages } = content(props),
     k = page.key;
@@ -118,7 +135,11 @@ function Slide({
           {String(pages.length).padStart(2, "0")}
         </span>
       </header>
-      <h2>{page.title}</h2>
+      {animateTitle ? (
+        <BlurText as="h2" text={page.title || "无标题"} triggerKey={slideTrigger ?? page.key} />
+      ) : (
+        <h2>{page.title}</h2>
+      )}
       <div className="slide-body">
         {k === 0 && (
           <>
@@ -431,52 +452,64 @@ export function Delivery(props: StudioProps) {
   if (!c) return null;
   return (
     <section className="delivery6" inert={printing}>
-      <aside>
-        <h3>提案编排　{pages.length} 页</h3>
-        {p.pages.map((x, i) => (
-          <button
-            key={x.key}
-            aria-pressed={x.key === key}
-            data-hidden={x.hidden}
-            onClick={() => setKey(x.key)}
-          >
-            <span>{x.hidden ? "隐藏" : String(i + 1).padStart(2, "0")}</span>
-            {x.title || "无标题"}
-          </button>
-        ))}
-        <div>
-          <button disabled={!idx} aria-label="上移" onClick={() => move(-1)}>
-            <ArrowUp size={15} />
+      <aside className="delivery-aside">
+        <div className="delivery-aside-head">
+          <h3>提案编排</h3>
+          <span className="delivery-page-count">
+            <DecryptedMetric value={pages.length} decimals={0} suffix=" 页" />
+          </span>
+        </div>
+        <div className="delivery-slide-list">
+          {p.pages.map((x, i) => (
+            <button
+              type="button"
+              key={x.key}
+              className="delivery-slide-item"
+              aria-pressed={x.key === key}
+              data-hidden={x.hidden}
+              onClick={() => setKey(x.key)}
+            >
+              <span className="delivery-slide-idx">{x.hidden ? "隐藏" : String(i + 1).padStart(2, "0")}</span>
+              <span className="delivery-slide-name">{x.title || "无标题"}</span>
+            </button>
+          ))}
+        </div>
+        <div className="delivery-order-bar">
+          <button type="button" disabled={!idx} aria-label="上移" onClick={() => move(-1)}>
+            <ArrowUp size={14} />
             上移
           </button>
-          <button disabled={idx === 7} aria-label="下移" onClick={() => move(1)}>
-            <ArrowDown size={15} />
+          <button type="button" disabled={idx === 7} aria-label="下移" onClick={() => move(1)}>
+            <ArrowDown size={14} />
             下移
           </button>
           <button
+            type="button"
             disabled={pages.length === 1 && !page.hidden}
             onClick={() => change({ hidden: !page.hidden })}
           >
+            {page.hidden ? <Eye size={14} /> : <EyeOff size={14} />}
             {page.hidden ? "显示" : "隐藏"}
           </button>
         </div>
       </aside>
       <div className="proposal-board">
         <header>
-          <div>
-            <b>
-              {p.primary ? "主推" : "预览"}　{label(c)}
-            </b>
-            　{list.length} 套方向
+          <div className="proposal-status-meta">
+            <ShinyBadge active={Boolean(p.primary)}>{p.primary ? "主推" : "预览"}</ShinyBadge>
+            <b>{label(c)}</b>
+            <span className="proposal-series-count">{list.length} 套方向</span>
           </div>
-          <div>
+          <div className="proposal-board-actions">
             {!p.primary ? (
-              <button className="cta6" onClick={() => flow.go(5)}>
+              <MagneticButton variant="outline" className="outline6" onClick={() => flow.go(5)}>
                 去指定主推
-              </button>
+              </MagneticButton>
             ) : (
               <>
-                <button
+                <MagneticButton
+                  variant="outline"
+                  className="outline6"
                   onClick={() =>
                     download(
                       "SUPER-A-" + c.id + "-v" + (c.revision ?? 1) + ".csv",
@@ -485,31 +518,35 @@ export function Delivery(props: StudioProps) {
                     )
                   }
                 >
-                  <FileSpreadsheet size={15} />
+                  <FileSpreadsheet size={14} />
                   主推用料表
-                </button>
-                <button onClick={pdf} disabled={printing}>
-                  <Printer size={15} />
+                </MagneticButton>
+                <MagneticButton variant="outline" className="outline6" onClick={pdf} disabled={printing}>
+                  <Printer size={14} />
                   {printing ? "生成高清图…" : "打印 / PDF"}
-                </button>
+                </MagneticButton>
               </>
             )}
-            <button className="cta6" onClick={flow.present}>
-              <Presentation size={16} />
+            <MagneticButton variant="primary" className="cta6" onClick={flow.present}>
+              <Presentation size={15} />
               演示
-            </button>
+            </MagneticButton>
           </div>
         </header>
         <div className="board-slide">
-          <Slide props={props} page={page} />
+          <SpotlightCard className="delivery-slide-frame" active>
+            <AnimatedPanel direction="fade" duration={0.3} triggerKey={page.key} className="delivery-slide-anim">
+              <Slide props={props} page={page} />
+            </AnimatedPanel>
+          </SpotlightCard>
         </div>
-        <div className="copy-editor">
+        <div className="copy-editor copy-editor-dock">
           <label>
-            页面标题
+            <span>页面标题</span>
             <input value={page.title} maxLength={30} onChange={(e) => change({ title: e.target.value })} />
           </label>
           <label>
-            本页文案
+            <span>本页文案</span>
             <input
               placeholder="补充提案说明"
               maxLength={74}
@@ -542,11 +579,49 @@ export function PresentationDeck(props: StudioProps & { slide: number; setSlide:
   const [playing, play] = useState(false),
     [view, setView] = useState<CmfView>(),
     [id, choose] = useState("");
+  const deckRef = useRef<HTMLDivElement>(null);
+  const lastStepRef = useRef(0);
   function show(i: number) {
     setView(undefined);
     choose("");
     setSlide(i);
   }
+  const latestRef = useRef({ slide, count: pages.length, show });
+  latestRef.current = { slide, count: pages.length, show };
+
+  // GSAP Observer for smooth wheel / touch slide stepping outside interactive 3D canvas & controls
+  useEffect(() => {
+    const target = deckRef.current;
+    if (!target) return;
+    const stepBy = (delta: number, event?: Event) => {
+      const el = event?.target;
+      if (el instanceof Element && el.closest(".studio-canvas, select, button, nav, .presentation-dock")) {
+        return;
+      }
+      const now = performance.now();
+      if (now - lastStepRef.current < 420) return;
+      const { slide: cur, count, show: goTo } = latestRef.current;
+      const next = Math.max(0, Math.min(count - 1, cur + delta));
+      if (next === cur) return;
+      lastStepRef.current = now;
+      play(false);
+      goTo(next);
+    };
+    const obs = Observer.create({
+      target,
+      type: "wheel,touch",
+      tolerance: 24,
+      wheelSpeed: 1,
+      onDown: (self) => stepBy(1, self.event),
+      onUp: (self) => stepBy(-1, self.event),
+      onLeft: (self) => stepBy(1, self.event),
+      onRight: (self) => stepBy(-1, self.event),
+    });
+    return () => {
+      obs.kill();
+    };
+  }, []);
+
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLSelectElement) return;
@@ -568,31 +643,67 @@ export function PresentationDeck(props: StudioProps & { slide: number; setSlide:
       window.removeEventListener("keydown", handler);
     };
   }, [playing, slide]);
+
+  const dockItems: StudioDockItem[] = [
+    {
+      id: "prev",
+      label: "上一页",
+      title: "上一页",
+      icon: <ChevronLeft size={15} />,
+      onClick: () => {
+        if (slide <= 0) return;
+        play(false);
+        show(slide - 1);
+      },
+    },
+    {
+      id: "play",
+      label: playing ? "暂停" : "播放",
+      title: playing ? "暂停演示" : "播放演示",
+      icon: playing ? <Pause size={14} /> : <Play size={14} />,
+      active: playing,
+      onClick: () => {
+        if (!playing && slide === pages.length - 1) show(0);
+        play(!playing);
+      },
+    },
+    {
+      id: "next",
+      label: "下一页",
+      title: "下一页",
+      icon: <ChevronRight size={15} />,
+      onClick: () => {
+        if (slide >= pages.length - 1) return;
+        play(false);
+        show(slide + 1);
+      },
+    },
+  ];
+
   return (
-    <div className="studio6 show6">
-      <div onPointerDown={() => play(false)} onWheel={() => play(false)}>
-        <Slide props={props} page={page} active={list.find((c) => c.id === id)} view={view} choose={choose} />
+    <div ref={deckRef} className="studio6 show6">
+      <div className="show6-stage" onPointerDown={() => play(false)} onWheel={() => play(false)}>
+        <AnimatedPanel direction="fade" duration={0.34} triggerKey={slide} className="show6-slide-anim">
+          <Slide
+            props={props}
+            page={page}
+            active={list.find((c) => c.id === id)}
+            view={view}
+            choose={choose}
+            animateTitle
+            slideTrigger={slide}
+          />
+        </AnimatedPanel>
       </div>
-      <nav>
-        <button
-          aria-label="上一页"
-          disabled={slide === 0}
-          onClick={() => {
-            play(false);
-            show(slide - 1);
-          }}
-        >
-          <ChevronLeft />
-        </button>
-        <button
-          aria-label={playing ? "暂停演示" : "播放演示"}
-          onClick={() => {
-            if (!playing && slide === pages.length - 1) show(0);
-            play(!playing);
-          }}
-        >
-          {playing ? <Pause /> : <Play />}
-        </button>
+      <nav className="presentation-dock" aria-label="演示控制">
+        <StudioDock
+          items={dockItems}
+          magnification={1.12}
+          distance={84}
+          className="studio-dock-inner"
+          ariaLabel="演示翻页与播放"
+        />
+        <span className="bit-dock-divider" aria-hidden="true" />
         <select
           aria-label="提案页"
           value={slide}
@@ -607,16 +718,6 @@ export function PresentationDeck(props: StudioProps & { slide: number; setSlide:
             </option>
           ))}
         </select>
-        <button
-          aria-label="下一页"
-          disabled={slide === pages.length - 1}
-          onClick={() => {
-            play(false);
-            show(slide + 1);
-          }}
-        >
-          <ChevronRight />
-        </button>
         {![1, 6, 7].includes(page.key) && (
           <select
             aria-label="演示机位"
@@ -650,10 +751,11 @@ export function PresentationDeck(props: StudioProps & { slide: number; setSlide:
             ))}
           </select>
         )}
-        <button onClick={flow.exitPresentation}>
-          <X size={17} />
+        <span className="bit-dock-divider" aria-hidden="true" />
+        <MagneticButton variant="outline" className="presentation-exit-btn" onClick={flow.exitPresentation}>
+          <X size={15} />
           退出
-        </button>
+        </MagneticButton>
       </nav>
     </div>
   );

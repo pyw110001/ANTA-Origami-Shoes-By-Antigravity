@@ -57,6 +57,16 @@ import { download } from "../files.ts";
 import { SheetStudy } from "./SheetStudy.tsx";
 import { buildSheet } from "../connected.ts";
 import { connectedMaxAngle, type ConnectedDesign } from "../connectedDesign.ts";
+import {
+  AnimatedPanel,
+  BlurText,
+  DecryptedMetric,
+  FlipTabs,
+  MagneticButton,
+  ShinyBadge,
+  SpotlightCard,
+  StudioDock,
+} from "../ui/bits/index.ts";
 import "./journey.css";
 const OPENINGS = [{ short: "1.00×" }, { short: "1.12×" }];
 function FoldSketch({
@@ -455,7 +465,7 @@ function Decisions({
   const recipe = project.variants[variant];
   return (
     <>
-      <h2>方案决策</h2>
+      <BlurText as="h2" text="方案决策" />
       <p>
         {geometryTitle(project)} · {variant} / {recipe.name}
       </p>
@@ -490,13 +500,18 @@ function Decisions({
           </>
         )}
       </details>
-      <div className="seg">
-        {["评审意见", "验证记录", "候选 " + book.candidates.length].map((name, i) => (
-          <button key={i} aria-pressed={i === panel} onClick={() => setPanel(i)}>
-            {name}
-          </button>
-        ))}
-      </div>
+      <FlipTabs
+        className="journey-decision-tabs"
+        items={[
+          { id: "0", label: "评审意见" },
+          { id: "1", label: "验证记录" },
+          { id: "2", label: "候选", badge: book.candidates.length },
+        ]}
+        activeId={String(panel)}
+        onSelect={(id) => setPanel(Number(id))}
+        variant="pill"
+        ariaLabel="决策面板切换"
+      />
       {panel === 0 && (
         <>
           {(
@@ -588,14 +603,22 @@ function Decisions({
               />
             </div>
           ))}
-          <strong>{score === null ? "尚未完成六项验证" : "加权总分 " + score.toFixed(1) + " / 100"}</strong>
+          <strong>
+            {score === null ? (
+              "尚未完成六项验证"
+            ) : (
+              <>
+                加权总分 <DecryptedMetric value={score} decimals={1} suffix=" / 100" />
+              </>
+            )}
+          </strong>
         </>
       )}
       {panel === 2 && (
         <>
           {!book.candidates.length && <p>收藏当前方案后，可在这里对照评审结果并载入快照。</p>}
           {book.candidates.map((c) => (
-            <div key={c.id} className="candidate">
+            <SpotlightCard key={c.id} className="candidate">
               {c.snapshot && (
                 <img
                   className="candidate-img"
@@ -634,17 +657,25 @@ function Decisions({
                   {c.sha.slice(0, 12)}
                 </small>
               </details>
-              <button onClick={() => flow.restore(c)}>载入快照</button>{" "}
-              <button onClick={() => flow.remove(c.id)}>移除收藏</button>
-            </div>
+              <div className="candidate-actions">
+                <button type="button" onClick={() => flow.restore(c)}>
+                  载入快照
+                </button>
+                <button type="button" onClick={() => flow.remove(c.id)}>
+                  移除收藏
+                </button>
+              </div>
+            </SpotlightCard>
           ))}
         </>
       )}
       <div className="decision-actions">
-        <button className="dark-action" onClick={capture}>
-          <Star size={15} /> 收藏当前版本
-        </button>
-        <button onClick={editCmf}>继续编辑 CMF</button>
+        <MagneticButton variant="primary" className="dark-action" onClick={capture}>
+          <Star size={14} /> 收藏当前版本
+        </MagneticButton>
+        <MagneticButton variant="outline" onClick={editCmf}>
+          继续编辑 CMF
+        </MagneticButton>
       </div>
     </>
   );
@@ -654,7 +685,7 @@ function Survey() {
   const [detail, setDetail] = useState(0);
   return (
     <>
-      <h2>全天通勤，兼顾轻跑</h2>
+      <BlurText as="h2" text="全天通勤，兼顾轻跑" />
       <p className="intro">
         面向日常通勤，如何用克制的色彩与清晰的折面表达科技感，同时兼顾易清洁和轻跑体验？
       </p>
@@ -999,249 +1030,282 @@ export function JourneyWorkbench({
           {!presenting && (
             <div className="story-column">
               <aside data-chapter={chapter} className="story" ref={panel} aria-label={chapters[chapter]}>
-                {chapter === 0 && <Survey />}
-                {chapter === 5 && (
-                  <Decisions
-                    flow={flow}
-                    project={project}
-                    capture={capture}
-                    editCmf={() => bindings.stages.select("cmf")}
-                  />
-                )}
-                {(chapter === 1 || chapter === 3) && trace && spec && story && (
-                  <>
-                    <h2>{chapter === 1 ? story[0] : spec.foldRegionLabel}</h2>
-                    <p className="intro">{story[1]}</p>
-                    {chapter === 1 && (
-                      <div className="choice-reason">
-                        <strong>
-                          {trace.fold === "yoshimura"
-                            ? "通勤主选"
-                            : trace.fold === "waterbomb"
-                              ? "结构推导样例"
-                              : "轻跑对照"}
-                        </strong>
-                        {trace.fold === "yoshimura"
-                          ? "封闭菱形壁让折面连续，先评审侧面秩序与上下协调。"
-                          : trace.fold === "waterbomb"
-                            ? "两档腰窗可直接对照，为后跟压缩试验选样。"
-                            : "跟踪前掌三段斜折带，比较过渡和斜槽积泥风险。"}
-                      </div>
-                    )}
-                    {chapter === 1 ? (
-                      <>
-                        <div className="diagram">
-                          <FoldSketch
-                            trace={trace}
-                            step="sketch"
-                            activeFeature={active}
-                            onSelectSketch={(id) => {
-                              const f = findSketch(id);
-                              if (f) selectFocus(f);
-                            }}
-                            onHoverSketch={(id) => setHover(findSketch(id)?.id ?? "")}
-                          />
+                <AnimatedPanel
+                  direction="left"
+                  distance={10}
+                  duration={0.34}
+                  triggerKey={`${chapter}-${trace?.sha256 ?? "ind"}`}
+                >
+                  {chapter === 0 && <Survey />}
+                  {chapter === 5 && (
+                    <Decisions
+                      flow={flow}
+                      project={project}
+                      capture={capture}
+                      editCmf={() => bindings.stages.select("cmf")}
+                    />
+                  )}
+                  {(chapter === 1 || chapter === 3) && trace && spec && story && (
+                    <>
+                      <BlurText
+                        as="h2"
+                        text={chapter === 1 ? story[0] : spec.foldRegionLabel}
+                        triggerKey={`${chapter}-${trace.sha256}`}
+                      />
+                      <p className="intro">{story[1]}</p>
+                      {chapter === 1 && (
+                        <div className="choice-reason">
+                          <ShinyBadge active={trace.fold === "yoshimura"}>
+                            {trace.fold === "yoshimura"
+                              ? "通勤主选"
+                              : trace.fold === "waterbomb"
+                                ? "结构推导样例"
+                                : "轻跑对照"}
+                          </ShinyBadge>
+                          <span>
+                            {trace.fold === "yoshimura"
+                              ? "封闭菱形壁让折面连续，先评审侧面秩序与上下协调。"
+                              : trace.fold === "waterbomb"
+                                ? "两档腰窗可直接对照，为后跟压缩试验选样。"
+                                : "跟踪前掌三段斜折带，比较过渡和斜槽积泥风险。"}
+                          </span>
                         </div>
-                        <small>母型示意　橙线为山折 · 蓝线为谷折</small>
-                      </>
-                    ) : (
-                      <div className="diagram">
-                        <SectionPlot trace={trace} activeFeature={active} />
+                      )}
+                      {chapter === 1 ? (
+                        <>
+                          <SpotlightCard className="diagram">
+                            <FoldSketch
+                              trace={trace}
+                              step="sketch"
+                              activeFeature={active}
+                              onSelectSketch={(id) => {
+                                const f = findSketch(id);
+                                if (f) selectFocus(f);
+                              }}
+                              onHoverSketch={(id) => setHover(findSketch(id)?.id ?? "")}
+                            />
+                          </SpotlightCard>
+                          <small>母型示意　橙线为山折 · 蓝线为谷折</small>
+                        </>
+                      ) : (
+                        <SpotlightCard className="diagram">
+                          <SectionPlot trace={trace} activeFeature={active} />
+                        </SpotlightCard>
+                      )}
+                      <div className="features">
+                        {spec.interactiveFeatures.map((f) => (
+                          <button
+                            type="button"
+                            key={f.id}
+                            aria-pressed={active?.id === f.id}
+                            onClick={() => selectFocus(f)}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
                       </div>
-                    )}
-                    <div className="features">
-                      {spec.interactiveFeatures.map((f) => (
-                        <button key={f.id} aria-pressed={active?.id === f.id} onClick={() => selectFocus(f)}>
-                          {f.label}
-                        </button>
-                      ))}
-                    </div>
-                    {(chapter === 1 || active) && (
-                      <p>{active?.detail ?? FEATURE_LABELS[trace.fold].summary}</p>
-                    )}
-                    {chapter === 1 ? (
-                      <>
-                        <div className="diagram">
-                          <Footprint trace={trace} />
-                        </div>
-                        <p>{story[3]}</p>
-                      </>
-                    ) : (
-                      <>
-                        <h3>几何结果 · GH</h3>
-                        {trace.measurement ? (
-                          <>
-                            <strong className="figure">{trace.measurement.clearanceMm.toFixed(3)} mm</strong>
-                            <p>1.00× → 1.12×　同一测点增加 0.544 mm，首次触壁的变化仍需试验。</p>
-                          </>
-                        ) : (
+                      {(chapter === 1 || active) && (
+                        <p>{active?.detail ?? FEATURE_LABELS[trace.fold].summary}</p>
+                      )}
+                      {chapter === 1 ? (
+                        <>
+                          <SpotlightCard className="diagram">
+                            <Footprint trace={trace} />
+                          </SpotlightCard>
+                          <p>{story[3]}</p>
+                        </>
+                      ) : (
+                        <>
+                          <h3>几何结果 · GH</h3>
+                          {trace.measurement ? (
+                            <>
+                              <strong className="figure">
+                                <DecryptedMetric value={trace.measurement.clearanceMm} decimals={3} suffix=" mm" />
+                              </strong>
+                              <p>1.00× → 1.12×　同一测点增加 0.544 mm，首次触壁的变化仍需试验。</p>
+                            </>
+                          ) : (
+                            <p>
+                              {spec.primaryLever.label} {spec.primaryLever.nominalValue}
+                              {spec.primaryLever.unit} · {spec.openingSummary}
+                            </p>
+                          )}
+                          <h3>实样待验证</h3>
                           <p>
-                            {spec.primaryLever.label} {spec.primaryLever.nominalValue}
-                            {spec.primaryLever.unit} · {spec.openingSummary}
+                            {story[2]}
+                            {story[3]}
                           </p>
-                        )}
-                        <h3>实样待验证</h3>
+                        </>
+                      )}
+                      <details>
+                        <summary>工程详情与几何校验</summary>
                         <p>
-                          {story[2]}
-                          {story[3]}
+                          {trace.revision} · {spec.closedBreps} 个闭合实体 · {spec.seatingProbes} 个探针 ·{" "}
+                          {spec.foldFaces} 个折面
                         </p>
-                      </>
-                    )}
-                    <details>
-                      <summary>工程详情与几何校验</summary>
-                      <p>
-                        {trace.revision} · {spec.closedBreps} 个闭合实体 · {spec.seatingProbes} 个探针 ·{" "}
-                        {spec.foldFaces} 个折面
-                      </p>
-                      <p>
-                        GH {trace.feature.parts.join(" / ")}
-                        <br />
-                        整鞋 SHA-256　{trace.sha256}
-                        <br />
-                        鞋底 SHA-256　{trace.soleSha256}
-                        <br />
-                        GH SHA-256　{trace.sourceSha256}
-                      </p>
-                      {trace.ranges.map((r, i) => (
-                        <small key={i}>
-                          {Object.values(r).join(" · ")}
+                        <p>
+                          GH {trace.feature.parts.join(" / ")}
                           <br />
-                        </small>
-                      ))}
-                    </details>
-                  </>
-                )}
-                {(chapter === 1 || chapter === 3) && !trace && (
-                  <>
-                    <h2>独立装配</h2>
-                    <p>{geometryTitle(project)}</p>
-                    <p>
-                      {asset.manifest.revision} · {asset.manifest.regions.length} 个分区
-                    </p>
-                    {lab && (
-                      <>
-                        <h3>几何工况</h3>
-                        <p>
-                          {lab.load} · 实际下压 {lab.travel.toFixed(2)} mm
+                          整鞋 SHA-256　{trace.sha256}
+                          <br />
+                          鞋底 SHA-256　{trace.soleSha256}
+                          <br />
+                          GH SHA-256　{trace.sourceSha256}
                         </p>
-                        <h3>代理模型估算</h3>
-                        <p>
-                          {lab.atssl
-                            ? lab.atssl.materialId + " · 回弹 " + lab.atssl.energyReturnPct + "%"
-                            : "无对应估算"}
-                        </p>
-                      </>
-                    )}
-                    <p>该模型独立于三款 GH 底型。请选择上方构型查看对应的设计推导。</p>
-                  </>
-                )}
-                {chapter === 2 && (
-                  <>
-                    <h2>{buildSteps[Math.floor(seq)]}</h2>
-                    <p>
-                      {seq < 4.85
-                        ? "水雷折共边芯层 · 独立原理演示。使用当前折角、节距与分区计算。"
-                        : "当前整鞋的分件装配示意。芯层与整鞋拓扑不同，未直接转换。"}
-                    </p>
-                    <div className="build-list">
-                      {buildSteps.map((name, i) => (
+                        {trace.ranges.map((r, i) => (
+                          <small key={i}>
+                            {Object.values(r).join(" · ")}
+                            <br />
+                          </small>
+                        ))}
+                      </details>
+                    </>
+                  )}
+                  {(chapter === 1 || chapter === 3) && !trace && (
+                    <>
+                      <BlurText as="h2" text="独立装配" />
+                      <p>{geometryTitle(project)}</p>
+                      <p>
+                        {asset.manifest.revision} · {asset.manifest.regions.length} 个分区
+                      </p>
+                      {lab && (
+                        <>
+                          <h3>几何工况</h3>
+                          <p>
+                            {lab.load} · 实际下压 {lab.travel.toFixed(2)} mm
+                          </p>
+                          <h3>代理模型估算</h3>
+                          <p>
+                            {lab.atssl
+                              ? lab.atssl.materialId + " · 回弹 " + lab.atssl.energyReturnPct + "%"
+                              : "无对应估算"}
+                          </p>
+                        </>
+                      )}
+                      <p>该模型独立于三款 GH 底型。请选择上方构型查看对应的设计推导。</p>
+                    </>
+                  )}
+                  {chapter === 2 && (
+                    <>
+                      <BlurText as="h2" text={buildSteps[Math.floor(seq)]} triggerKey={Math.floor(seq)} />
+                      <p>
+                        {seq < 4.85
+                          ? "水雷折共边芯层 · 独立原理演示。使用当前折角、节距与分区计算。"
+                          : "当前整鞋的分件装配示意。芯层与整鞋拓扑不同，未直接转换。"}
+                      </p>
+                      <div className="build-list">
+                        {buildSteps.map((name, i) => (
+                          <button
+                            type="button"
+                            key={i}
+                            aria-pressed={Math.floor(seq) === i}
+                            onClick={() => {
+                              setPlaying(false);
+                              setManual(false);
+                              setFraction(i / 6.45);
+                            }}
+                          >
+                            <span className="build-step-idx">0{i + 1}</span>
+                            {name}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="journey-spec-note">
+                        参考折角 <DecryptedMetric value={design.angle} decimals={0} suffix="°" /> / 上限{" "}
+                        <DecryptedMetric value={connectedMaxAngle(design)} decimals={1} suffix="°" />
+                        <br />
+                        芯层高度 <DecryptedMetric value={sheet.initialHeight} decimals={2} suffix=" mm" /> · 理想薄面
+                      </p>
+                      {folding && (
+                        <button type="button" aria-pressed={overlay} onClick={() => setOverlay(!overlay)}>
+                          叠加装配位置
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {chapter === 4 && (
+                    <>
+                      <BlurText as="h2" text="材质与配色" />
+                      <p>
+                        当前编辑 {variant} · {project.variants[variant].name}
+                      </p>
+                      <div className="seg">
+                        {(["A", "B"] as const).map((v) => (
+                          <button
+                            type="button"
+                            key={v}
+                            aria-pressed={variant === v}
+                            onClick={() => flow.pick(v, region)}
+                          >
+                            方案 {v}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="features">
+                        {Object.entries(groups).map(([id, label]) => (
+                          <button
+                            type="button"
+                            key={id}
+                            aria-pressed={filter === id}
+                            onClick={() => setFilter(id as keyof typeof groups)}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      {CMF_PALETTE_PRESETS.filter((p) => p.category === filter).map((p) => (
                         <button
-                          key={i}
-                          aria-pressed={Math.floor(seq) === i}
+                          type="button"
+                          key={p.id}
+                          className="swatch-row"
+                          aria-pressed={project.variants[variant].name === p.name}
                           onClick={() => {
-                            setPlaying(false);
-                            setManual(false);
-                            setFraction(i / 6.45);
+                            flow.patch({ shield: !!trace && p.recommendedDustShield });
+                            onProject((prev) => ({
+                              ...prev,
+                              variants: {
+                                ...prev.variants,
+                                [variant]: applyPalettePreset(prev.variants[variant], p.id, trace?.fold),
+                              },
+                            }));
                           }}
                         >
-                          {name}
+                          <span className="swatch-line">
+                            {p.swatches.map((c, j) => (
+                              <i key={j} style={{ background: c }} />
+                            ))}
+                          </span>
+                          {p.shortName}
                         </button>
                       ))}
-                    </div>
-                    <p>
-                      参考折角 {design.angle}° / 上限 {connectedMaxAngle(design).toFixed(1)}°<br />
-                      芯层高度 {sheet.initialHeight.toFixed(2)} mm · 理想薄面
-                    </p>
-                    {folding && (
-                      <button aria-pressed={overlay} onClick={() => setOverlay(!overlay)}>
-                        叠加装配位置
-                      </button>
-                    )}
-                  </>
-                )}
-                {chapter === 4 && (
-                  <>
-                    <h2>材质与配色</h2>
-                    <p>
-                      当前编辑 {variant} · {project.variants[variant].name}
-                    </p>
-                    <div className="seg">
-                      {(["A", "B"] as const).map((v) => (
-                        <button key={v} aria-pressed={variant === v} onClick={() => flow.pick(v, region)}>
-                          方案 {v}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="features">
-                      {Object.entries(groups).map(([id, label]) => (
-                        <button
-                          key={id}
-                          aria-pressed={filter === id}
-                          onClick={() => setFilter(id as keyof typeof groups)}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                    {CMF_PALETTE_PRESETS.filter((p) => p.category === filter).map((p) => (
-                      <button
-                        key={p.id}
-                        className="swatch-row"
-                        aria-pressed={project.variants[variant].name === p.name}
-                        onClick={() => {
-                          flow.patch({ shield: !!trace && p.recommendedDustShield });
-                          onProject((prev) => ({
-                            ...prev,
-                            variants: {
-                              ...prev.variants,
-                              [variant]: applyPalettePreset(prev.variants[variant], p.id, trace?.fold),
-                            },
-                          }));
+                      <h3>追踪分区</h3>
+                      <select
+                        aria-label="追踪分区"
+                        value={region}
+                        onChange={(e) => {
+                          flow.pick(variant, e.target.value);
+                          setFeature("");
                         }}
                       >
-                        <span className="swatch-line">
-                          {p.swatches.map((c, j) => (
-                            <i key={j} style={{ background: c }} />
-                          ))}
-                        </span>
-                        {p.shortName}
-                      </button>
-                    ))}
-                    <h3>追踪分区</h3>
-                    <select
-                      aria-label="追踪分区"
-                      value={region}
-                      onChange={(e) => {
-                        flow.pick(variant, e.target.value);
-                        setFeature("");
-                      }}
-                    >
-                      {asset.manifest.regions.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.label}
-                        </option>
-                      ))}
-                    </select>
-                    <p>{story?.[3] ?? "以实际装配版本为准。"}</p>
-                    <button onClick={capture}>收藏 {variant}</button>
-                  </>
-                )}
+                        {asset.manifest.regions.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.label}
+                          </option>
+                        ))}
+                      </select>
+                      <p>{story?.[3] ?? "以实际装配版本为准。"}</p>
+                      <MagneticButton variant="outline" onClick={capture}>
+                        收藏 {variant}
+                      </MagneticButton>
+                    </>
+                  )}
+                </AnimatedPanel>
               </aside>
               {editor && (
                 <div className="stage-editor">
-                  <button className="dark-action" title={editor.hint} onClick={editChapter}>
-                    <PencilLine size={16} /> {editor.label} <ArrowRight size={16} />
-                  </button>
+                  <MagneticButton variant="primary" className="dark-action" title={editor.hint} onClick={editChapter}>
+                    <PencilLine size={15} /> {editor.label} <ArrowRight size={15} />
+                  </MagneticButton>
                 </div>
               )}
             </div>
@@ -1281,24 +1345,25 @@ export function JourneyWorkbench({
                       )}
                     </div>
                     {trace && showMap && (
-                      <div className="float-section diagram">
+                      <SpotlightCard className="float-section diagram">
                         <SectionPlot trace={trace} activeFeature={active} />
-                      </div>
+                      </SpotlightCard>
                     )}
-                    <div className="camera-strip">
-                      {CMF_VIEWS.map((v) => (
-                        <button
-                          key={v.id}
-                          aria-pressed={v.id === project.view}
-                          onClick={() =>
+                    <div className="journey-camera-dock">
+                      <StudioDock
+                        items={CMF_VIEWS.map((v) => ({
+                          id: v.id,
+                          label: v.label,
+                          active: v.id === project.view,
+                          onClick: () =>
                             v.id === project.view
                               ? viewer.current?.setView(v.id)
-                              : onProject((prev) => ({ ...prev, view: v.id }))
-                          }
-                        >
-                          {v.label}
-                        </button>
-                      ))}
+                              : onProject((prev) => ({ ...prev, view: v.id })),
+                        }))}
+                        magnification={1.12}
+                        distance={84}
+                        ariaLabel="工程视口机位"
+                      />
                     </div>
                   </>
                 )}
@@ -1355,9 +1420,9 @@ export function JourneyWorkbench({
           ) : (
             <strong>工程工具　{chapter === 5 ? "六维评价与历史证据" : chapters[chapter]}</strong>
           )}
-          <button className="dark-action" onClick={() => flow.go(4)}>
+          <MagneticButton variant="primary" className="dark-action" onClick={() => flow.go(4)}>
             返回 CMF 设计
-          </button>
+          </MagneticButton>
         </div>
       </section>
     </WorkbenchShell>

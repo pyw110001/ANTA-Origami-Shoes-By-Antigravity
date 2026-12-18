@@ -49,6 +49,7 @@ import { useEffect, useRef, type ChangeEvent, type ReactNode } from "react";
 import {
   Wrench,
   ArrowRight,
+  ChevronDown,
   Moon,
   Sun,
   Presentation,
@@ -79,6 +80,7 @@ import {
   useGSAP,
 } from "./motion/gsapSetup.ts";
 import { WORKBENCH_MODES, type DesignStage, type Mode } from "./project.ts";
+import { MagneticButton } from "./ui/bits/index.ts";
 export type { Mode } from "./project.ts";
 
 export type WorkbenchStage = DesignStage | "journey" | "cmf";
@@ -332,8 +334,9 @@ export function WorkbenchShell({
         </div>
         <div className="display-actions">
           <label className="eng-picker" data-active={!mainRoutes.includes(flow.chapter)} title="工程工具">
-            <Wrench size={15} />
+            <Wrench size={14} aria-hidden="true" />
             <span>工程工具</span>
+            <ChevronDown size={13} className="eng-chevron" aria-hidden="true" />
             <select
               aria-label="工程工具"
               value=""
@@ -358,8 +361,8 @@ export function WorkbenchShell({
               <option value="7">六维评价与历史证据</option>
             </select>
           </label>
-          <button
-            type="button"
+          <MagneticButton
+            variant="primary"
             className="present-button"
             aria-label="演示模式"
             title="按提案顺序演示"
@@ -369,9 +372,9 @@ export function WorkbenchShell({
               flow.present();
             }}
           >
-            <Presentation size={16} />
+            <Presentation size={15} aria-hidden="true" />
             <span>演示</span>
-          </button>
+          </MagneticButton>
           <ThemeButton flow={flow} />
         </div>
         <div className="header-right">

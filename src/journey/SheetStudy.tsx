@@ -2,8 +2,14 @@ import { memo, useMemo, useState, type MouseEvent } from "react";
 import { branchHeight } from "../connectedDesign.ts";
 import { edgeOutlineStatus, sheetPose, type Sheet } from "../connected.ts";
 import { REGION_NAME, type Point3 } from "../design.ts";
+import { DecryptedMetric, SpotlightCard } from "../ui/bits/index.ts";
 
-const ink = { B: "#394751", M: "#df7b27", V: "#167ba4", F: "#74908f" };
+const ink = {
+  B: "var(--sheet-boundary)",
+  M: "var(--sheet-mountain)",
+  V: "var(--sheet-valley)",
+  F: "var(--sheet-seam)",
+};
 const labels = { B: "裁切边界", M: "山折", V: "谷折", F: "共面连接" };
 export const SheetStudy = memo(function SheetStudy({
   sheet,
@@ -83,7 +89,7 @@ export const SheetStudy = memo(function SheetStudy({
     const bands: Record<string, string[]> = {};
     const ghost: string[] = [];
     for (const { e, shared } of edges) {
-      const color = shared ? "#008777" : ink[e.assignment];
+      const color = shared ? "var(--sheet-shared)" : ink[e.assignment];
       (bands[color] ??= []).push(line(e.vertices));
       if (rest.length) ghost.push(line(e.vertices, rest));
     }
@@ -110,12 +116,16 @@ export const SheetStudy = memo(function SheetStudy({
     const fills: Record<string, string[]> = {};
     for (const f of faces) {
       const fill = flat
-        ? "#fff"
+        ? "var(--sheet-flat-fill)"
         : progress >= 4
-          ? { heel: "#799ba1", midfoot: "#91c6bd", forefoot: "#b5d5e2" }[sheet.cells[f.cell].region]
+          ? {
+              heel: "var(--sheet-heel)",
+              midfoot: "var(--sheet-midfoot)",
+              forefoot: "var(--sheet-forefoot)",
+            }[sheet.cells[f.cell].region]
           : f.parent % 2
-            ? "#a9c2ce"
-            : "#dde7ea";
+            ? "var(--sheet-fold-a)"
+            : "var(--sheet-fold-b)";
       (fills[fill] ??= []).push("M" + f.vertices.map((v) => point(v)).join("L") + "Z");
     }
     return (
@@ -139,8 +149,10 @@ export const SheetStudy = memo(function SheetStudy({
               strokeDasharray={stroke === ink.V ? "1 .6" : undefined}
             />
           ))}
-          {rest.length > 0 && <path d={ghost.join("")} stroke="#895ec7" opacity=".5" />}
-          {edge && <path d={line(edge.vertices)} stroke="#e32345" strokeWidth={count > 10 ? 1.4 : 0.65} />}
+          {rest.length > 0 && <path d={ghost.join("")} stroke="var(--sheet-ghost)" opacity=".55" />}
+          {edge && (
+            <path d={line(edge.vertices)} stroke="var(--sheet-selected)" strokeWidth={count > 10 ? 1.4 : 0.65} />
+          )}
         </g>
       </svg>
     );
@@ -149,18 +161,21 @@ export const SheetStudy = memo(function SheetStudy({
     <div className={"sheet-study" + (compact ? " compact" : "")}>
       {!compact && (
         <div className="projection-head">
-          <strong>母型展开</strong>
-          <strong>折叠投影</strong>
+          <strong>母型展开 · 2D CREASE</strong>
+          <strong>折叠投影 · 3D FOLD</strong>
         </div>
       )}
-      <div className="sheet-pair">
-        {drawing(true)}
-        {!compact && drawing(false)}
-      </div>
+      <SpotlightCard className="sheet-pair-frame">
+        <div className="sheet-pair">
+          {drawing(true)}
+          {!compact && drawing(false)}
+        </div>
+      </SpotlightCard>
       <div className="sheet-caption">
         <b>山折</b>
         <b>谷折</b>
-        <b>共边</b> 边界
+        <b>共边</b>
+        <span className="sheet-legend-bound">边界</span>
         <button
           type="button"
           className="tool-mini"
@@ -180,7 +195,7 @@ export const SheetStudy = memo(function SheetStudy({
           ›
         </button>
         {edge && (
-          <span aria-live="polite">
+          <span className="sheet-edge-info" aria-live="polite">
             {labels[edge.assignment]} · {edge.faces.map((f) => sheet.cells[sheet.faces[f].cell].id).join(" / ")} ·{" "}
             {REGION_NAME[sheet.cells[sheet.faces[edge.faces[0]].cell].region]}
           </span>
@@ -195,8 +210,10 @@ export const SheetStudy = memo(function SheetStudy({
             放大{" "}
             <input type="range" min="1" max="3" step=".1" value={zoom} onChange={(e) => setZoom(+e.target.value)} />
           </label>
-          <span>
-            高度 {pose.height.toFixed(1)} mm · 展宽 {pose.width.toFixed(1)} mm · {bad.length} 条越界边
+          <span className="sheet-metrics">
+            高度 <DecryptedMetric value={pose.height} decimals={1} suffix=" mm" /> · 展宽{" "}
+            <DecryptedMetric value={pose.width} decimals={1} suffix=" mm" /> ·{" "}
+            <DecryptedMetric value={bad.length} decimals={0} suffix=" 条越界边" />
           </span>
         </div>
       )}

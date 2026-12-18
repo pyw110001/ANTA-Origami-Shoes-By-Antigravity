@@ -1,7 +1,7 @@
 import { seed, freeze, removeVersion, workingProject, plan, withPlan } from "./portfolio.ts";
 import { StudioWorkspace, PresentationDeck } from "./StudioWorkspace.tsx";
 import { useMemo } from "react";
-import { chapterFor, readTheme, restoredWorkspace, saveTheme, type Workspace } from "./workflow.ts";
+import { chapterFor, restoredWorkspace, saveTheme, type Theme, type Workspace } from "./workflow.ts";
 import { readArchive, writeArchive } from "./reviewArchive.ts";
 import { createExperiment } from "./cmf/experiment.ts";
 import {
@@ -43,6 +43,16 @@ function openingForAsset(asset: CmfAsset): WaterbombOpening {
   return asset.manifest.revision === WIDE_WATERBOMB.manifest.revision ? "wide" : "nominal";
 }
 
+function readInitialTheme(): Theme {
+  try {
+    const stored = localStorage.getItem("super-a.theme");
+    if (stored === "light" || stored === "dark") return stored;
+  } catch {
+    // Some offline / private browser sessions do not provide localStorage.
+  }
+  return "dark";
+}
+
 export default function App() {
   const [project, setProject] = useState(newProject);
   const [cmf, setCmf] = useState(() => workingProject(initialProject(FOLD_ENTRIES[2].asset)));
@@ -50,7 +60,7 @@ export default function App() {
   const cache = useRef<Record<string, CmfProject>>({});
   const [stage, setStage] = useState<WorkbenchStage | "legacy">("journey");
   const [chapter, setChapter] = useState(0);
-  const [theme, setTheme] = useState(readTheme);
+  const [theme, setTheme] = useState<Theme>(readInitialTheme);
   // Present over the mounted workspace so even local editor state (e.g. a CMF split) survives.
   const [slide, setSlide] = useState<number | null>(null);
   const chapterPosition = useRef<ChapterPosition | null>(null);
@@ -60,7 +70,9 @@ export default function App() {
   const [wide, setWide] = useState(false);
   const [forceFlow, setForce] = useState(false);
   const [feature, setFeature] = useState("");
-  const [lighting, setLighting] = useState<Flow["lighting"]>("office");
+  const [lighting, setLighting] = useState<Flow["lighting"]>(() =>
+    readInitialTheme() === "dark" ? "dark-rim" : "office",
+  );
   const [material, setMaterial] = useState<Flow["material"]>("nitrogen-80");
   const [variant, setVariant] = useState<VariantId>("A");
   const [region, setRegion] = useState("midsole.folds");
@@ -89,11 +101,14 @@ export default function App() {
     saveTheme(theme);
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", theme === "dark" ? "#101316" : "#ffffff");
+      ?.setAttribute("content", theme === "dark" ? "#050608" : "#ffffff");
   }, [theme]);
 
   function present() {
-    focusReturn.current = document.activeElement as HTMLElement | null;
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const openedViaKeyboard = Boolean(active?.matches?.(":focus-visible"));
+    focusReturn.current = openedViaKeyboard ? active : null;
+    if (!openedViaKeyboard) active?.blur();
     commitDraft();
     setSlide(0);
     // Embedded browsers may disallow native fullscreen. The viewport presentation still works.
@@ -107,7 +122,15 @@ export default function App() {
   function exitPresentation() {
     setSlide(null);
     if (document.fullscreenElement?.id === "root") void document.exitFullscreen().catch(() => {});
-    requestAnimationFrame(() => focusReturn.current?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => {
+      const target = focusReturn.current;
+      focusReturn.current = null;
+      if (target) {
+        target.focus({ preventScroll: true });
+      } else if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+    });
   }
   const presenting = slide !== null;
   useEffect(() => {
@@ -449,7 +472,11 @@ export default function App() {
     setFeature,
     chapter,
     theme,
-    toggleTheme: () => setTheme((value) => (value === "light" ? "dark" : "light")),
+    toggleTheme: () => {
+      const next: Theme = theme === "light" ? "dark" : "light";
+      setTheme(next);
+      setLighting(next === "dark" ? "dark-rim" : "office");
+    },
     presenting: false,
     present,
     exitPresentation,

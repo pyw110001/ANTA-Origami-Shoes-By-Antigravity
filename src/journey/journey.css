@@ -1,4 +1,45 @@
-/* Fold sketch, footprint and GH section diagrams. */
+/* ═══════════════════════════════════════════════════════════════════════════
+   SUPER A 6.0 · Minimalist Dark Studio Styling
+   Covers Engineering Diagrams (JourneyWorkbench / SheetStudy) +
+   Studio Views (Home / Compare / Delivery / PresentationDeck)
+   Full Dark (default) & [data-theme="light"] token parity.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. Theme Tokens for SheetStudy 2D/3D SVG Diagrams ── */
+.stage-transition-host,
+.stage-transition-host[data-theme="dark"] {
+  --sheet-flat-fill: #0F131A;
+  --sheet-boundary: #64748B;
+  --sheet-mountain: #E8A054;
+  --sheet-valley: #55DBD6;
+  --sheet-seam: #4E6772;
+  --sheet-shared: #3CD1B5;
+  --sheet-heel: #28424A;
+  --sheet-midfoot: #2C5758;
+  --sheet-forefoot: #355469;
+  --sheet-fold-a: #1E2936;
+  --sheet-fold-b: #2A3746;
+  --sheet-ghost: #9B87F5;
+  --sheet-selected: #F87171;
+}
+
+.stage-transition-host[data-theme="light"] {
+  --sheet-flat-fill: #FFFFFF;
+  --sheet-boundary: #394751;
+  --sheet-mountain: #DF7B27;
+  --sheet-valley: #0C7C7E;
+  --sheet-seam: #74908F;
+  --sheet-shared: #008777;
+  --sheet-heel: #799BA1;
+  --sheet-midfoot: #91C6BD;
+  --sheet-forefoot: #B5D5E2;
+  --sheet-fold-a: #A9C2CE;
+  --sheet-fold-b: #DDE7EA;
+  --sheet-ghost: #7C5AC2;
+  --sheet-selected: #DC2626;
+}
+
+/* ── 2. Fold Sketch, Footprint & GH Section Diagrams (JourneyWorkbench) ── */
 .journey-minihead {
   flex: 0 0 auto;
   display: flex;
@@ -6,8 +47,8 @@
   justify-content: space-between;
   gap: 6px;
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  font-weight: 650;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--ink-muted);
 }
@@ -23,7 +64,7 @@
 
 .journey-minihead > span:last-child {
   font-size: 11px;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   color: var(--ink-secondary);
   white-space: nowrap;
 }
@@ -32,8 +73,8 @@
   flex: 1 1 0%;
   display: block;
   width: 100%;
-  min-height: 130px;
-  max-height: 220px;
+  min-height: 126px;
+  max-height: 210px;
   height: 100%;
 }
 
@@ -50,13 +91,13 @@
 }
 
 .journey-crease .sketch-bridge-sheet {
-  fill: rgba(45, 212, 191, 0.09);
-  stroke: rgba(45, 212, 191, 0.72);
+  fill: var(--accent-telemetry-tint);
+  stroke: var(--accent-telemetry);
 }
 
 .journey-crease .sketch-fold {
   fill: none;
-  stroke: var(--accent-amber);
+  stroke: var(--accent-warn);
   stroke-width: 1.4;
   stroke-linejoin: round;
   pointer-events: none;
@@ -71,35 +112,35 @@
 }
 
 .journey-crease .sketch-window {
-  fill: rgba(45, 212, 191, 0.12);
-  stroke: var(--accent-teal);
+  fill: var(--accent-telemetry-tint);
+  stroke: var(--accent-telemetry);
   stroke-width: 1.45;
   stroke-dasharray: 4 3;
 }
 
 .journey-crease .sketch-pin {
-  fill: var(--accent-amber);
-  stroke: #000000;
+  fill: var(--accent-warn);
+  stroke: var(--bg-void);
   stroke-width: 1.4;
 }
 
 .journey-crease path[data-highlighted="true"].sketch-sheet,
 .journey-crease g[data-highlighted="true"] .sketch-sheet {
-  fill: rgba(255, 255, 255, 0.16);
-  stroke: #FFFFFF;
+  fill: rgba(255, 255, 255, 0.15);
+  stroke: var(--ink-primary);
   stroke-width: 1.85;
 }
 
 .journey-crease path[data-highlighted="true"].sketch-window,
 .journey-crease g[data-highlighted="true"] .sketch-window {
-  fill: rgba(45, 212, 191, 0.28);
-  stroke: #FFFFFF;
+  fill: rgba(85, 219, 214, 0.24);
+  stroke: var(--ink-primary);
   stroke-width: 1.9;
 }
 
 .journey-crease circle[data-highlighted="true"].sketch-pin {
-  fill: #FFFFFF;
-  stroke: var(--accent-amber);
+  fill: var(--ink-primary);
+  stroke: var(--accent-warn);
 }
 
 .journey-crease [data-dimmed="true"] {
@@ -109,7 +150,7 @@
 .journey-footprint-svg {
   display: block;
   width: 100%;
-  height: clamp(100px, 16vh, 145px);
+  height: clamp(100px, 15vh, 142px);
 }
 
 .journey-centerline {
@@ -124,18 +165,18 @@
 
 .journey-shoe-outline {
   fill: rgba(255, 255, 255, 0.04);
-  stroke: rgba(255, 255, 255, 0.45);
+  stroke: rgba(255, 255, 255, 0.44);
   stroke-width: 0.9;
 }
 
 .journey-foot-region {
-  fill: rgba(56, 189, 248, 0.2);
+  fill: var(--accent-telemetry-tint);
   stroke: var(--accent-telemetry);
   stroke-width: 0.65;
 }
 
 .journey-section-line {
-  stroke: var(--accent-amber);
+  stroke: var(--accent-warn);
   stroke-width: 0.85;
   stroke-dasharray: 4 2.2;
 }
@@ -149,42 +190,41 @@
 
 .journey-probe-callout path {
   fill: none;
-  stroke: var(--accent-teal);
+  stroke: var(--accent-telemetry);
   stroke-width: 1.05;
 }
 
 .journey-probe-callout rect {
-  fill: #040507;
-  stroke: var(--accent-teal);
+  fill: var(--bg-void);
+  stroke: var(--accent-telemetry);
   stroke-width: 0.75;
 }
 
 .journey-probe-callout text {
-  fill: var(--accent-teal);
+  fill: var(--accent-telemetry);
   font-size: 7.5px;
   font-weight: 700;
   font-family: var(--font-mono);
 }
 
-/* ── Stage 02: GH Section Plot + Slider 2 + 2×2 Engineering Telemetry ── */
 .journey-section {
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 7px 9px;
+  gap: 6px;
+  padding: 8px 10px;
   border-radius: var(--radius-xs);
-  border: 1px solid var(--border-hairline);
-  background: #020305;
+  border: 1px solid var(--hair-subtle);
+  background: var(--bg-void);
 }
 
 .journey-section-svg {
   display: block;
   width: 100%;
-  height: clamp(115px, 18vh, 165px);
-  background: #000000;
-  border: 1px solid var(--border-hairline);
-  border-radius: 1px;
+  height: clamp(115px, 16vh, 160px);
+  background: var(--bg-void);
+  border: 1px solid var(--hair-subtle);
+  border-radius: var(--radius-xs);
 }
 
 .journey-section polyline,
@@ -206,17 +246,17 @@
 }
 
 .section-track-focus {
-  stroke: var(--accent-amber);
+  stroke: var(--accent-warn);
   stroke-width: 2.2;
 }
 
 .section-track-dim {
-  stroke: rgba(56, 189, 248, 0.28);
+  stroke: rgba(85, 219, 214, 0.28);
   stroke-width: 1.1;
 }
 
 .section-alternative {
-  stroke: var(--accent-teal);
+  stroke: var(--accent-telemetry);
   stroke-width: 1.2;
   stroke-dasharray: 3.5 2.5;
 }
@@ -228,7 +268,7 @@
 }
 
 .journey-probe-dimension {
-  stroke: var(--accent-amber);
+  stroke: var(--accent-warn);
   stroke-width: 1.45;
 }
 
@@ -240,7 +280,7 @@
 }
 
 .journey-probe .journey-section-svg {
-  height: clamp(115px, 18vh, 165px);
+  height: clamp(115px, 16vh, 160px);
 }
 
 .journey-readings {
@@ -257,16 +297,16 @@
   justify-content: center;
   gap: 1px;
   padding: 4px 6px;
-  border-radius: 1px;
-  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--hair-subtle);
   border-left: 2px solid var(--ink-faint);
-  background: #000000;
+  background: var(--bg-panel-deep);
   color: var(--ink-muted);
 }
 
 .journey-reading[data-current="true"] {
-  border-color: var(--border-subtle);
-  border-left: 2px solid var(--accent-white);
+  border-color: var(--hair-default);
+  border-left: 2px solid var(--accent-telemetry);
   background: var(--bg-elevated);
   color: var(--ink-primary);
 }
@@ -294,9 +334,1122 @@
   align-items: center;
   justify-content: space-between;
   padding: 3px 6px;
-  border-radius: 1px;
-  background: #000000;
-  border: 1px solid rgba(45, 212, 191, 0.35);
+  border-radius: var(--radius-xs);
+  background: var(--bg-panel-deep);
+  border: 1px solid var(--accent-telemetry-border);
   font-size: 10.5px;
-  color: var(--accent-teal);
+  color: var(--accent-telemetry);
+}
+
+/* ── 3. Engineering Views (JourneyWorkbench + SheetStudy) Obsidian Parity ── */
+.stage-transition-host .studio .diagram {
+  background: var(--bg-panel-deep);
+  border: 1px solid var(--hair-default);
+  border-radius: var(--radius-md);
+  padding: 10px;
+  color: var(--ink-primary);
+  margin: 10px 0;
+}
+
+.stage-transition-host[data-theme="light"] .studio .diagram {
+  background: #10141C;
+  border-color: rgba(20, 24, 31, 0.16);
+  color: #F4F6F9;
+}
+
+.stage-transition-host .studio .choice-reason {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 12px;
+  margin: 10px 0 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hair-subtle);
+  background: var(--bg-elevated);
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+.stage-transition-host .studio .story-column {
+  background: var(--bg-surface);
+  border-right: 1px solid var(--hair-subtle);
+}
+
+.stage-transition-host .studio .story:before {
+  width: 28px;
+  height: 2px;
+  border-radius: 1px;
+  margin: 0 0 14px;
+}
+
+.stage-transition-host .studio .studio-bar,
+.stage-transition-host .studio .playbar {
+  background: var(--bg-surface);
+  border-color: var(--hair-subtle);
+  height: 48px;
+}
+
+.stage-transition-host .studio .playbar {
+  border-top: 1px solid var(--hair-subtle);
+  border-bottom: 0;
+  height: 54px;
+}
+
+.stage-transition-host .studio .journey-decision-tabs {
+  width: 100%;
+  margin: 10px 0 12px;
+}
+
+.stage-transition-host .studio .journey-decision-tabs .bit-flip-tab {
+  flex: 1;
+}
+
+.stage-transition-host .studio .candidate {
+  padding: 12px;
+  margin: 10px 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hair-default);
+  background: var(--bg-elevated);
+}
+
+.stage-transition-host .studio .candidate-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.stage-transition-host .studio .build-step-idx {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-right: 4px;
+}
+
+.stage-transition-host .studio .journey-camera-dock {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  max-width: calc(100% - 24px);
+}
+
+.stage-transition-host .sheet-study {
+  background: var(--bg-void);
+  color: var(--ink-primary);
+  padding: 20px 24px;
+  gap: 12px;
+}
+
+.stage-transition-host .sheet-study .projection-head {
+  display: flex;
+  justify-content: space-around;
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.stage-transition-host .sheet-study .sheet-pair-frame {
+  width: 100%;
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  padding: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--hair-default);
+  border-radius: var(--radius-md);
+}
+
+.stage-transition-host .sheet-study .sheet-pair {
+  width: 100%;
+  height: 100%;
+  gap: 12px;
+}
+
+.stage-transition-host .sheet-study .sheet-caption,
+.stage-transition-host .sheet-study .sheet-tools {
+  background: var(--bg-surface);
+  border: 1px solid var(--hair-subtle);
+  border-radius: var(--radius-pill);
+  padding: 5px 14px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.stage-transition-host .sheet-study .sheet-caption b:first-child {
+  color: var(--sheet-mountain);
+}
+
+.stage-transition-host .sheet-study .sheet-caption b:nth-child(2) {
+  color: var(--sheet-valley);
+}
+
+.stage-transition-host .sheet-study .sheet-caption b:nth-child(3) {
+  color: var(--sheet-shared);
+}
+
+.stage-transition-host .sheet-study .sheet-legend-bound {
+  color: var(--ink-muted);
+}
+
+.stage-transition-host .sheet-study .sheet-edge-info,
+.stage-transition-host .sheet-study .sheet-metrics {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink-primary);
+}
+
+.stage-transition-host .sheet-study .sheet-tools input {
+  accent-color: var(--accent-telemetry);
+}
+
+/* ── 4. React Bits Specificity Protection inside .studio6 & .studio ── */
+.stage-transition-host :is(.studio6, .studio) .bit-magnetic-btn {
+  min-height: 32px;
+  padding: 0 13px;
+  border-radius: var(--radius-xs);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.stage-transition-host :is(.studio6, .studio) .bit-magnetic-btn--primary {
+  background: var(--ink-primary);
+  border: 1px solid var(--ink-primary);
+  color: var(--bg-void);
+}
+
+.stage-transition-host :is(.studio6, .studio) .bit-magnetic-btn--primary:enabled:hover {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #050608;
+}
+
+.stage-transition-host[data-theme="light"] :is(.studio6, .studio) .bit-magnetic-btn--primary {
+  background: #14181F;
+  border-color: #14181F;
+  color: #FFFFFF;
+}
+
+.stage-transition-host[data-theme="light"] :is(.studio6, .studio) .bit-magnetic-btn--primary:enabled:hover {
+  background: #232A36;
+  border-color: #232A36;
+  color: #FFFFFF;
+}
+
+.stage-transition-host :is(.studio6, .studio) .bit-magnetic-btn--outline {
+  background: var(--bg-elevated);
+  border: 1px solid var(--hair-default);
+  color: var(--ink-primary);
+}
+
+.stage-transition-host :is(.studio6, .studio) .bit-magnetic-btn--outline:enabled:hover {
+  background: var(--bg-hover);
+  border-color: var(--hair-strong);
+  color: var(--ink-primary);
+}
+
+.stage-transition-host :is(.studio6, .studio) .bit-dock-item {
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  padding: 0 10px;
+  min-height: 28px;
+  height: 28px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ink-secondary);
+}
+
+.stage-transition-host :is(.studio6, .studio) .bit-dock-item:hover {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-primary);
+}
+
+.stage-transition-host :is(.studio6, .studio) .bit-dock-item[aria-pressed="true"],
+.stage-transition-host :is(.studio6, .studio) .bit-dock-item[data-active="true"] {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-primary);
+}
+
+.stage-transition-host :is(.studio6, .studio) .bit-flip-tab {
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  padding: 0 10px;
+  min-height: 26px;
+  height: 26px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ink-secondary);
+}
+
+.stage-transition-host :is(.studio6, .studio) .bit-flip-tab:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-primary);
+}
+
+.stage-transition-host :is(.studio6, .studio) .bit-flip-tabs--pill .bit-flip-tab[aria-pressed="true"],
+.stage-transition-host :is(.studio6, .studio) .bit-flip-tabs--pill .bit-flip-tab[data-active="true"] {
+  background: transparent;
+  border-color: transparent;
+  color: var(--bg-void);
+  font-weight: 650;
+}
+
+/* ── 5. Floating Frosted-Glass StudioDock Cluster & Pin-Dot Hotspots ── */
+.stage-transition-host .studio6 .studio-dock-floating {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  width: auto;
+  max-width: calc(100% - 20px);
+  flex: none;
+  pointer-events: auto;
+}
+
+.stage-transition-host .studio6 .studio-dock-inline {
+  justify-content: center;
+  width: 100%;
+}
+
+.stage-transition-host .studio6 .studio-dock-shell,
+.stage-transition-host .studio6 .presentation-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--hair-default);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.44);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.stage-transition-host[data-theme="light"] .studio6 .studio-dock-shell,
+.stage-transition-host[data-theme="light"] .studio6 .presentation-dock {
+  box-shadow: 0 8px 24px rgba(15, 23, 32, 0.14);
+}
+
+.stage-transition-host .studio6 .studio-dock-shell::-webkit-scrollbar,
+.stage-transition-host .studio6 .presentation-dock::-webkit-scrollbar {
+  display: none;
+}
+
+.stage-transition-host .studio6 .studio-dock-inner {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  max-width: none;
+  overflow: visible;
+}
+
+.stage-transition-host .studio6 .dock-light-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px;
+  height: 28px;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.stage-transition-host .studio6 .dock-light-picker select,
+.stage-transition-host .studio6 .presentation-dock select {
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  height: 26px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.stage-transition-host .studio6 .dock-light-picker select option,
+.stage-transition-host .studio6 .presentation-dock select option {
+  background: var(--bg-elevated);
+  color: var(--ink-primary);
+}
+
+.stage-transition-host .studio6 .dock-toggle-pill {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.stage-transition-host .studio6 .dock-toggle-pill:hover {
+  color: var(--ink-primary);
+  background: var(--bg-hover);
+}
+
+.stage-transition-host .studio6 .dock-toggle-pill[aria-pressed="true"] {
+  background: var(--accent-telemetry-tint);
+  border-color: var(--accent-telemetry-border);
+  color: var(--ink-primary);
+}
+
+.stage-transition-host .studio6 .model-stage .pin-dot {
+  background: rgba(11, 13, 17, 0.88) !important;
+  border: 1.5px solid var(--accent-telemetry);
+  color: var(--ink-primary) !important;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 4px rgba(85, 219, 214, 0.18),
+    0 4px 12px rgba(0, 0, 0, 0.48);
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.2s ease;
+}
+
+.stage-transition-host .studio6 .model-stage .pin-dot:hover {
+  transform: translate(-50%, -50%) scale(1.22);
+  background: var(--accent-telemetry) !important;
+  border-color: #ffffff;
+  color: #050608 !important;
+  box-shadow:
+    0 0 0 6px rgba(85, 219, 214, 0.26),
+    0 6px 16px rgba(0, 0, 0, 0.52);
+}
+
+.stage-transition-host .studio6 .model-stage .pin-dot-plus {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* ── 6. 01 鞋型选评 (Home) Minimalist Architectural Layout ── */
+.stage-transition-host .studio6 .model-home {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 12px clamp(16px, 2.4vw, 48px) 14px;
+  gap: 10px;
+  background: var(--bg-void);
+}
+
+.stage-transition-host .studio6 .selection-head {
+  padding: 2px 0 4px;
+  flex: none;
+}
+
+.stage-transition-host .studio6 .selection-title-block h2 {
+  font-size: clamp(20px, 1.65vw, 28px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.stage-transition-host .studio6 .selection-title-block p {
+  margin-top: 3px;
+  font-size: 12.5px;
+  letter-spacing: 0.05em;
+  color: var(--ink-secondary);
+}
+
+.stage-transition-host .studio6 .baseline {
+  gap: 12px;
+  font-size: 12.5px;
+}
+
+.stage-transition-host .studio6 .triptych {
+  flex: 1 1 0%;
+  min-height: 250px;
+  background: var(--bg-surface);
+  border: 1px solid var(--hair-default);
+  border-radius: var(--radius-md);
+}
+
+.stage-transition-host .studio6 .model-list .fold-bay-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 5%;
+  border-radius: 0;
+  border: 0;
+  border-top: 2px solid transparent;
+  border-bottom: 1px solid var(--hair-subtle);
+  background: transparent;
+  color: var(--ink-secondary);
+}
+
+.stage-transition-host .studio6 .model-list .fold-bay-card:hover {
+  background: var(--bg-hover);
+}
+
+.stage-transition-host .studio6 .model-list .fold-bay-card[data-active="true"] {
+  border-top-color: var(--accent-telemetry);
+  background: color-mix(in srgb, var(--accent-telemetry) 6%, var(--bg-surface));
+  color: var(--ink-primary);
+}
+
+.stage-transition-host .studio6 .model-list .tile-number {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+}
+
+.stage-transition-host .studio6 .model-list .fold-bay-card[data-active="true"] .tile-number {
+  color: var(--accent-telemetry);
+}
+
+.stage-transition-host .studio6 .model-list .fold-bay-card b {
+  font-size: clamp(16px, 1.3vw, 22px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+}
+
+.stage-transition-host .studio6 .model-list .fold-bay-aim {
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.stage-transition-host .studio6 .model-list .fold-rec-badge {
+  margin-left: auto;
+}
+
+.stage-transition-host .studio6 .model-tags {
+  border-top: 1px solid var(--hair-subtle);
+  background: var(--bg-panel-deep);
+}
+
+.stage-transition-host .studio6 .model-tags button {
+  padding: 9px 5%;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.stage-transition-host .studio6 .model-tags button[aria-pressed="true"] {
+  background: transparent;
+  color: var(--ink-primary);
+}
+
+.stage-transition-host .studio6 .model-tags button[aria-pressed="true"] span {
+  color: var(--accent-telemetry);
+}
+
+.stage-transition-host .studio6 .language-panel-card {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0;
+  padding: 12px 18px;
+  border: 1px solid var(--hair-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.stage-transition-host .studio6 .language-panel-card .lang-col {
+  min-width: 0;
+  padding-right: 18px;
+}
+
+.stage-transition-host .studio6 .language-panel-card .lang-editorial {
+  padding-left: 18px;
+  border-left: 1px solid var(--hair-subtle);
+}
+
+.stage-transition-host .studio6 .language-panel-card .lang-cta-col {
+  padding-left: 18px;
+  padding-right: 0;
+  border-left: 1px solid var(--hair-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.stage-transition-host .studio6 .language-panel-card .caption6 {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin-bottom: 6px;
+}
+
+.stage-transition-host .studio6 .feature-flip-tabs {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.stage-transition-host .studio6 .lang-range {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.stage-transition-host .studio6 .lang-range-val {
+  color: var(--ink-primary);
+  font-weight: 600;
+  margin-left: 4px;
+}
+
+.stage-transition-host .studio6 .lang-editorial p {
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.stage-transition-host .studio6 .lang-editorial .warn6 {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.stage-transition-host .studio6 .lang-cta-col .bit-magnetic-btn--primary {
+  min-height: 38px;
+  padding: 0 18px;
+  font-size: 13px;
+}
+
+.stage-transition-host .studio6 .lang-rev {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+/* ── 7. 03 方案对比 (Compare) Unified Dark Cards & Rail ── */
+.stage-transition-host .studio6 .compare-stage {
+  padding: 14px 18px;
+  gap: 10px;
+  overflow: hidden;
+  background: var(--bg-void);
+}
+
+.stage-transition-host .studio6 .compare-stage header h2 {
+  font-size: clamp(18px, 1.45vw, 24px);
+  font-weight: 700;
+}
+
+.stage-transition-host .studio6 .compare-header-actions {
+  gap: 6px;
+}
+
+.stage-transition-host .studio6 .compare-tool-btn {
+  border: 1px solid var(--hair-default);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  padding: 4px 10px;
+  min-height: 30px;
+  font-size: 12px;
+}
+
+.stage-transition-host .studio6 .compare-tool-btn:hover:not(:disabled) {
+  border-color: var(--hair-strong);
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+.stage-transition-host .studio6 .compare-tool-btn[aria-pressed="true"] {
+  border-color: var(--accent-telemetry-border);
+  background: var(--accent-telemetry-tint);
+  color: var(--accent-telemetry);
+}
+
+.stage-transition-host .studio6 .compare-picks {
+  gap: 10px;
+}
+
+.stage-transition-host .studio6 .compare-pick-pill {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hair-default);
+  background: var(--bg-surface);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.stage-transition-host .studio6 .compare-pick-pill[data-active="true"] {
+  border-color: var(--accent-telemetry-border);
+  background: color-mix(in srgb, var(--accent-telemetry) 6%, var(--bg-surface));
+}
+
+.stage-transition-host .studio6 .compare-pick-pill .pick-index {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.stage-transition-host .studio6 .compare-pick-pill[data-active="true"] .pick-index {
+  color: var(--accent-telemetry);
+}
+
+.stage-transition-host .studio6 .compare-pick-pill select {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 4px 2px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ink-primary);
+}
+
+.stage-transition-host .studio6 .compare-pick-pill select option {
+  background: var(--bg-elevated);
+  color: var(--ink-primary);
+}
+
+.stage-transition-host .studio6 .pick-remove-btn {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--hair-subtle);
+  background: var(--bg-elevated);
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.stage-transition-host .studio6 .pick-remove-btn:hover {
+  border-color: var(--hair-strong);
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+.stage-transition-host .studio6 .compare-shoes {
+  flex: 1 1 0%;
+  min-height: 220px;
+}
+
+.stage-transition-host .studio6 .compare-shoes .compare-split-range {
+  bottom: 58px;
+  z-index: 5;
+}
+
+.stage-transition-host .studio6 .compare-labels {
+  gap: 10px;
+  flex: none;
+}
+
+.stage-transition-host .studio6 .compare-card {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  cursor: pointer;
+  background: var(--bg-surface);
+  border: 1px solid var(--hair-default);
+  border-radius: var(--radius-md);
+}
+
+.stage-transition-host .studio6 .compare-swatch-glare {
+  width: 100%;
+  min-height: 0;
+  padding: 2px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--hair-subtle);
+  background: var(--bg-panel-deep);
+}
+
+.stage-transition-host .studio6 .compare-swatch-glare .swatch-line {
+  width: 100%;
+  height: 14px;
+}
+
+.stage-transition-host .studio6 .compare-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.stage-transition-host .studio6 .compare-card-head b {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage-transition-host .studio6 .compare-role-muted {
+  font-size: 11px;
+  color: var(--ink-muted);
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hair-subtle);
+}
+
+.stage-transition-host .studio6 .compare-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+
+.stage-transition-host .studio6 .notes6 {
+  background: var(--bg-surface);
+  border-left: 1px solid var(--hair-subtle);
+  padding: 16px;
+}
+
+.stage-transition-host .studio6 .lead-status-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--hair-subtle);
+  background: var(--bg-panel-deep);
+  font-size: 12px;
+}
+
+.stage-transition-host .studio6 .lead-status-box > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stage-transition-host .studio6 .lead-status-box span {
+  color: var(--ink-muted);
+  font-size: 11.5px;
+}
+
+.stage-transition-host .studio6 .lead-status-box b {
+  color: var(--ink-primary);
+  font-weight: 600;
+  text-align: right;
+}
+
+.stage-transition-host .studio6 .notes6 details > summary {
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--ink-primary);
+}
+
+.stage-transition-host .studio6 .notes6 .summary-metric {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--accent-telemetry);
+}
+
+.stage-transition-host .studio6 .notes6-cta {
+  width: 100%;
+  margin-top: 14px;
+  min-height: 38px;
+}
+
+/* ── 8. 04 提案交付 (Delivery) & Fullscreen PresentationDeck ── */
+.stage-transition-host .studio6 .delivery-aside {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 12px;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--hair-subtle);
+  gap: 10px;
+}
+
+.stage-transition-host .studio6 .delivery-aside-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+}
+
+.stage-transition-host .studio6 .delivery-aside-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.stage-transition-host .studio6 .delivery-page-count {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--accent-telemetry);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-telemetry-tint);
+  border: 1px solid var(--accent-telemetry-border);
+}
+
+.stage-transition-host .studio6 .delivery-slide-list {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stage-transition-host .studio6 .delivery-slide-item {
+  position: relative;
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 9px 10px;
+  gap: 10px;
+  border: 1px solid transparent;
+  border-left: 2px solid transparent;
+  border-radius: var(--radius-xs);
+  color: var(--ink-secondary);
+}
+
+.stage-transition-host .studio6 .delivery-slide-item:hover {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+.stage-transition-host .studio6 .delivery-slide-item[aria-pressed="true"] {
+  background: var(--accent-telemetry-tint);
+  border-color: var(--accent-telemetry-border);
+  border-left: 2px solid var(--accent-telemetry);
+  color: var(--ink-primary);
+}
+
+.stage-transition-host .studio6 .delivery-slide-item[data-hidden="true"] {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+
+.stage-transition-host .studio6 .delivery-slide-idx {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.stage-transition-host .studio6 .delivery-slide-item[aria-pressed="true"] .delivery-slide-idx {
+  color: var(--accent-telemetry);
+}
+
+.stage-transition-host .studio6 .delivery-slide-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-transition-host .studio6 .delivery-order-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hair-subtle);
+  flex: none;
+}
+
+.stage-transition-host .studio6 .delivery-order-bar button {
+  padding: 5px 6px;
+  min-height: 30px;
+  font-size: 12px;
+  border: 1px solid var(--hair-default);
+  background: var(--bg-elevated);
+  color: var(--ink-secondary);
+}
+
+.stage-transition-host .studio6 .delivery-order-bar button:hover:not(:disabled) {
+  border-color: var(--hair-strong);
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+.stage-transition-host .studio6 .proposal-board {
+  padding: 12px 18px;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.stage-transition-host .studio6 .proposal-status-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stage-transition-host .studio6 .proposal-status-meta b {
+  font-size: 14px;
+  color: var(--ink-primary);
+}
+
+.stage-transition-host .studio6 .proposal-series-count {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.stage-transition-host .studio6 .proposal-board-actions {
+  gap: 8px;
+}
+
+.stage-transition-host .studio6 .delivery-slide-frame {
+  width: min(100%, calc((100dvh - 224px) * 16 / 9));
+  padding: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--hair-default);
+  border-radius: var(--radius-lg);
+  max-width: 100%;
+  max-height: 100%;
+  display: grid;
+  place-items: center;
+}
+
+.stage-transition-host .studio6 .delivery-slide-anim {
+  width: 100%;
+  display: grid;
+  place-items: center;
+  max-width: 100%;
+}
+
+.stage-transition-host .studio6 .board-slide .slide6 {
+  width: 100%;
+  border-radius: var(--radius-xs);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.36);
+}
+
+.stage-transition-host .studio6 .copy-editor-dock {
+  flex: none;
+  background: var(--bg-surface);
+  border: 1px solid var(--hair-default);
+  border-radius: var(--radius-md);
+  padding: 8px 14px;
+  gap: 16px;
+}
+
+.stage-transition-host .studio6 .copy-editor-dock label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+
+.stage-transition-host .studio6 .copy-editor-dock label > span {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+}
+
+.stage-transition-host .studio6 .copy-editor-dock input {
+  padding: 5px 9px;
+  font-size: 12.5px;
+}
+
+/* Fullscreen PresentationDeck */
+.stage-transition-host .studio6.show6 {
+  position: relative;
+  padding: 12px 16px 70px;
+  overflow: hidden;
+  background: var(--bg-void);
+}
+
+.stage-transition-host .studio6.show6 .show6-stage {
+  width: min(calc(100vw - 32px), calc((100dvh - 88px) * 16 / 9));
+  max-height: calc(100dvh - 88px);
+}
+
+.stage-transition-host .studio6.show6 .show6-slide-anim .slide6 {
+  border-radius: var(--radius-xs);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+}
+
+.stage-transition-host .studio6.show6 .presentation-dock {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  margin: 0;
+  min-height: 40px;
+  max-width: calc(100vw - 24px);
+}
+
+.stage-transition-host .studio6.show6 .presentation-exit-btn {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+}
+
+/* ── 9. Responsive Safety for Narrow Viewports ── */
+@media (max-width: 1100px) {
+  .stage-transition-host .studio6 .language-panel-card {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    padding: 10px 14px;
+  }
+  .stage-transition-host .studio6 .language-panel-card .lang-col {
+    padding-right: 12px;
+  }
+  .stage-transition-host .studio6 .language-panel-card .lang-editorial,
+  .stage-transition-host .studio6 .language-panel-card .lang-cta-col {
+    padding-left: 12px;
+  }
+}
+
+@media (max-width: 890px) {
+  .stage-transition-host .studio6 .model-home,
+  .stage-transition-host .studio6 .compare-stage,
+  .stage-transition-host .studio6 .proposal-board {
+    height: auto;
+    overflow: auto;
+  }
+  .stage-transition-host .studio6 .language-panel-card {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .stage-transition-host .studio6 .language-panel-card .lang-col,
+  .stage-transition-host .studio6 .language-panel-card .lang-editorial,
+  .stage-transition-host .studio6 .language-panel-card .lang-cta-col {
+    padding: 0;
+    border-left: 0;
+    align-items: flex-start;
+  }
+  .stage-transition-host .studio6 .delivery-aside {
+    border-right: 0;
+    border-bottom: 1px solid var(--hair-subtle);
+  }
+  .stage-transition-host .studio6 .delivery-slide-frame,
+  .stage-transition-host .studio6 .board-slide .slide6 {
+    width: 100%;
+  }
 }

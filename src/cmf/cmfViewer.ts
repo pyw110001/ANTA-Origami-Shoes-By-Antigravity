@@ -55,23 +55,23 @@ interface LightingSpec {
 
 const LIGHTING_PRESETS: Record<StudioLighting, LightingSpec> = {
   "dark-rim": {
-    backdrop: "#020305",
-    ambientColor: 0xc8d0dc,
-    ambientIntensity: 0.16,
-    keyColor: 0xffffff,
-    keyIntensity: 1.68,
-    keyPos: [-0.36, 0.78, 0.48],
-    fillColor: 0xd4dce8,
-    fillIntensity: 0.38,
-    fillPos: [0.45, 0.24, -0.34],
-    rimColor: 0xe6eef8,
-    rimIntensity: 1.56,
-    rimPos: [0.18, 0.56, -0.78],
-    kickerColor: 0xcbd5e1,
-    kickerIntensity: 0.48,
-    kickerPos: [-0.55, 0.18, -0.52],
-    envIntensity: 0.52,
-    exposure: 1.06,
+    backdrop: "#050608",
+    ambientColor: 0xd2dbe8,
+    ambientIntensity: 0.22,
+    keyColor: 0xfffdf9,
+    keyIntensity: 1.58,
+    keyPos: [-0.42, 0.82, 0.54],
+    fillColor: 0xc8d8ec,
+    fillIntensity: 0.50,
+    fillPos: [0.56, 0.28, 0.36],
+    rimColor: 0xeaf4ff,
+    rimIntensity: 1.92,
+    rimPos: [0.20, 0.58, -0.82],
+    kickerColor: 0xd0e4f7,
+    kickerIntensity: 0.72,
+    kickerPos: [-0.62, 0.24, -0.58],
+    envIntensity: 0.62,
+    exposure: 1.04,
   },
   raking: {
     backdrop:"#34373c",ambientColor:0xdde4f1,ambientIntensity:0.18,
@@ -142,6 +142,47 @@ function contactShadow(length: number, width: number) {
   plane.rotation.x = -Math.PI / 2;
   plane.position.y = -0.0006;
   return plane;
+}
+
+function obsidianFloorDisc(length: number, width: number) {
+  const surface = document.createElement("canvas");
+  surface.width = surface.height = 512;
+  const ctx = surface.getContext("2d")!;
+  const cx = 256;
+  const cy = 256;
+
+  // Soft satin obsidian floor sheen pool that grounds both dark graphite & pale sand shoes
+  const pool = ctx.createRadialGradient(cx, cy, 18, cx, cy, 248);
+  pool.addColorStop(0, "rgba(162, 184, 210, 0.11)");
+  pool.addColorStop(0.32, "rgba(122, 144, 172, 0.068)");
+  pool.addColorStop(0.62, "rgba(68, 84, 108, 0.028)");
+  pool.addColorStop(0.84, "rgba(26, 34, 46, 0.008)");
+  pool.addColorStop(1, "rgba(5, 6, 8, 0)");
+  ctx.fillStyle = pool;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle architectural plinth ring on the dark studio floor
+  ctx.beginPath();
+  ctx.arc(cx, cy, 176, 0, Math.PI * 2);
+  ctx.strokeStyle = "rgba(196, 216, 238, 0.055)";
+  ctx.lineWidth = 1.25;
+  ctx.stroke();
+
+  const texture = new CanvasTexture(surface);
+  texture.colorSpace = SRGBColorSpace;
+  const diameter = Math.max(length * 2.15, width * 2.75);
+  const material = new MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    opacity: 1,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const disc = new Mesh(new PlaneGeometry(diameter, diameter), material);
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.y = -0.0014;
+  disc.renderOrder = -1;
+  return { mesh: disc, material };
 }
 
 interface Tile {
@@ -449,8 +490,9 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
   let bridgePartition: BridgeFacetPartition | null = null;
 
   const highlights: { mesh: Mesh; part?: string }[] = [];
+  const floorDisc = obsidianFloorDisc(span.x, span.z);
   const shadow = contactShadow(span.x, span.z);
-  scene.add(shadow);
+  scene.add(floorDisc.mesh, shadow);
 
   interface SketchEdgeOverlay {
     lines: LineSegments;
@@ -714,6 +756,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     const section=previousView==="section";
     renderer.clippingPlanes=section?[cutPlane]:[];
     shadow.visible=!section;
+    floorDisc.mesh.visible=!section&&floorDisc.material.opacity>0.005;
     layout(width,height,stack).forEach((tile, index) => {
       if(solo&&VARIANT_IDS[index]!==solo)return;
       frames.forEach(({ root }, i) => { root.visible = i === index; });
@@ -871,6 +914,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     const targetRim = new Color(spec.rimColor);
     const targetKicker = new Color(spec.kickerColor);
     const targetEnv = foldMaterials ? spec.envIntensity : spec.envIntensity + 0.06;
+    const targetFloorOpacity = preset === "dark-rim" ? 1 : 0;
 
     lightingTimeline?.kill();
     lightingTimeline = null;
@@ -893,6 +937,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       kicker.position.set(...spec.kickerPos);
       scene.environmentIntensity = targetEnv;
       renderer.toneMappingExposure = spec.exposure;
+      floorDisc.material.opacity = targetFloorOpacity;
       render();
       return;
     }
@@ -923,7 +968,8 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       .to(kicker, { intensity: spec.kickerIntensity }, 0)
       .to(kicker.position, { x: spec.kickerPos[0], y: spec.kickerPos[1], z: spec.kickerPos[2] }, 0)
       .to(scene, { environmentIntensity: targetEnv }, 0)
-      .to(renderer, { toneMappingExposure: spec.exposure }, 0);
+      .to(renderer, { toneMappingExposure: spec.exposure }, 0)
+      .to(floorDisc.material, { opacity: targetFloorOpacity }, 0);
   }
 
   function ensureSketchEdge(part: RenderPart): SketchEdgeOverlay {
@@ -1563,7 +1609,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     for(const part of frames[VARIANT_IDS.indexOf(v)]?.parts??[]){
       if(part.layer!=="base"||part.region!==region)continue;
       const edges=new LineSegments(new EdgesGeometry(part.mesh.geometry,22),new LineBasicMaterial({
-        color:0x04bbbf,transparent:true,opacity:.94,depthWrite:false,toneMapped:false
+        color:0x55dbd6,transparent:true,opacity:.94,depthWrite:false,toneMapped:false
       }));
       part.mesh.add(edges);
       rangeOutlines.push(edges);
@@ -1590,7 +1636,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     if(y<95)hint.classList.add("hint-below");
     host.appendChild(hint);
     outline=new LineSegments(new EdgesGeometry(hit.geometry,42),new LineBasicMaterial({
-      color:0x16b4b8,transparent:true,opacity:0.76,depthWrite:false,toneMapped:false
+      color:0x55dbd6,transparent:true,opacity:0.78,depthWrite:false,toneMapped:false
     }));
     hit.add(outline);render();
     hintTimer=window.setTimeout(clearHint,1800);
@@ -1972,6 +2018,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
             for(const part of f.parts)if(part.contour)part.contour.visible=false;
           });
           shadow.visible=true;
+          floorDisc.mesh.visible=floorDisc.material.opacity>0.005;
           renderer.clippingPlanes=[];
           renderer.setViewport(0,0,w,h);
           renderer.render(scene,standard);
@@ -2034,6 +2081,9 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       for (const frame of frames) {
         disposeFrameState(frame);
       }
+      floorDisc.material.map?.dispose();
+      floorDisc.material.dispose();
+      floorDisc.mesh.geometry.dispose();
       shadow.material.map?.dispose();
       shadow.material.dispose();
       shadow.geometry.dispose();

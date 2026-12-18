@@ -5,8 +5,9 @@ import {freeze,sampleState} from "../portfolio.ts";
 import {reviseRecipe} from "./cmfProject.ts";
 import { useEffect, useRef, useState, type ChangeEvent, type Dispatch, type SetStateAction } from "react";
 import {
-  ArrowLeftRight, ArrowRight, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, FileUp,
-  Lightbulb, Moon, Printer, Redo2, RotateCcw, Sun, Table2, Undo2, X,
+  ArrowLeftRight, ArrowRight, Bookmark, ChevronLeft, ChevronRight, Columns2, Copy, Download,
+  FileSpreadsheet, FileUp, Layers, LayoutGrid, Lightbulb, Maximize2, Minimize2, Moon,
+  PanelLeftOpen, Printer, Redo2, RotateCcw, Sun, Table2, Undo2, X, ZoomIn,
 } from "lucide-react";
 import { download } from "../files.ts";
 import { WorkbenchShell, type WorkbenchBindings } from "../WorkbenchShell.tsx";
@@ -14,6 +15,10 @@ import {
   DURATION_FAST, EASE_OUT, Flip, gsap, prefersReducedMotion, useGSAP, useStageEnter,
   type CmfRevealStage, type StudioLighting,
 } from "../motion/gsapSetup.ts";
+import {
+  AnimatedPanel, DecryptedMetric, FlipTabs, GlareSwatch, StudioDock,
+  type FlipTabItem, type StudioDockItem,
+} from "../ui/bits/index.ts";
 import { disposeAssetScene, loadCmfScene, readCmfAsset } from "./cmfAsset.ts";
 import {
   CMF_PALETTE_PRESETS, CMF_VIEWS, DEFAULT_BRIDGE_FACET_COLOR, FINISHES, FOLD_NAMES, KNIT_PRESETS,
@@ -57,10 +62,11 @@ const PATTERN_OPTIONS: readonly { id: UpperPatternId; label: string; desc: strin
 type InspectorTab = "presets" | "appearance" | "craft" | "tasks";
 type PresetFilter = "all" | CmfPaletteCategory;
 
-const INSPECTOR_TABS: readonly { id: InspectorTab; label: string }[] = [
-  { id: "presets", label: `预设库 (${CMF_PALETTE_PRESETS.length})` },
+const INSPECTOR_TABS: readonly FlipTabItem[] = [
+  { id: "presets", label: "预设库", badge: `(${CMF_PALETTE_PRESETS.length})` },
   { id: "appearance", label: "材质外观" },
-  { id: "craft", label: "工艺" },{id:"tasks",label:"打样"},
+  { id: "craft", label: "工艺" },
+  { id: "tasks", label: "打样" },
 ] as const;
 
 const PRESET_FILTERS: readonly { id: PresetFilter; label: string }[] = [
@@ -86,11 +92,13 @@ function ColorInput({ color, onChange, label = "颜色" }: {
   const [draft, setDraft] = useState({ fromColor: color, value: color });
   const text = draft.fromColor === color ? draft.value : color;
   return <div className="cmf-color">
-    <input type="color" aria-label={"选取" + label} value={color} onChange={event => {
-      const value = event.target.value;
-      setDraft({ fromColor: value, value });
-      onChange(value);
-    }}/>
+    <label className="cmf-swatch-trigger" style={{ background: color }} title={"选取" + label}>
+      <input type="color" aria-label={"选取" + label} value={color} onChange={event => {
+        const value = event.target.value;
+        setDraft({ fromColor: value, value });
+        onChange(value);
+      }}/>
+    </label>
     <input aria-label={label + " HEX"} maxLength={7} spellCheck={false} value={text.toUpperCase()}
       onChange={event => {
         const value = event.target.value;
@@ -181,13 +189,10 @@ export function CmfWorkbench({
   const workbenchRef = useRef<HTMLDivElement>(null);
   const revealBarRef = useRef<HTMLDivElement>(null);
   const variantSwitchRef = useRef<HTMLDivElement>(null);
-  const inspectorTabRef = useRef<HTMLDivElement>(null);
-  const tabBodyRef = useRef<HTMLDivElement>(null);
   const bomDialogRef = useRef<HTMLDialogElement>(null);
   const techPackDialogRef = useRef<HTMLDialogElement>(null);
   const revealFlipRef = useRef<Flip.FlipState | null>(null);
   const variantFlipRef = useRef<Flip.FlipState | null>(null);
-  const inspectorTabFlipRef = useRef<Flip.FlipState | null>(null);
   const lastHistoryPushRef = useRef<{ key: string; at: number }>({ key: "", at: 0 });
 
   const viewport = useRef<HTMLDivElement>(null);
@@ -292,33 +297,6 @@ export function CmfWorkbench({
       prune: true,
     });
   }, { scope: workbenchRef, dependencies: [variant] });
-
-  // GSAP Flip sliding active pill for Inspector Tab Switcher
-  useGSAP(() => {
-    const flipState = inspectorTabFlipRef.current;
-    inspectorTabFlipRef.current = null;
-    if (!flipState || prefersReducedMotion()) return;
-    const pill = inspectorTabRef.current?.querySelector<HTMLElement>(".cmf-pill-indicator");
-    if (!pill) return;
-    Flip.from(flipState, {
-      targets: pill,
-      duration: DURATION_FAST,
-      ease: EASE_OUT,
-      simple: true,
-      prune: true,
-    });
-  }, { scope: workbenchRef, dependencies: [inspectorTab] });
-
-  // Compositor-only transition when switching inspector tab or active region
-  useGSAP(() => {
-    const el = tabBodyRef.current;
-    if (!el || prefersReducedMotion()) return;
-    gsap.fromTo(
-      el,
-      { opacity: 0.72, y: 4 },
-      { opacity: 1, y: 0, duration: DURATION_FAST * 0.8, ease: EASE_OUT, clearProps: "transform,opacity" },
-    );
-  }, { scope: workbenchRef, dependencies: [inspectorTab, variant, region.id] });
 
   useEffect(() => () => { importRequest.current++; }, []);
 
@@ -450,12 +428,6 @@ export function CmfWorkbench({
 
   function selectInspectorTab(nextTab: InspectorTab) {
     if (nextTab === inspectorTab) return;
-    if (!prefersReducedMotion()) {
-      const pill = inspectorTabRef.current?.querySelector<HTMLElement>(".cmf-pill-indicator");
-      inspectorTabFlipRef.current = pill ? Flip.getState(pill) : null;
-    } else {
-      inspectorTabFlipRef.current = null;
-    }
     setInspectorTab(nextTab);
   }
 
@@ -700,6 +672,76 @@ export function CmfWorkbench({
     : CMF_PALETTE_PRESETS.filter(item => item.category === presetFilter);
   const activePreset = CMF_PALETTE_PRESETS.find(item => item.name === recipe.name || item.label === recipe.name);
 
+  const dockItems: StudioDockItem[] = [];
+  if (!compareForms) {
+    if (!rail) {
+      dockItems.push({
+        id: "rail",
+        label: "方案库",
+        icon: <PanelLeftOpen size={13} />,
+        onClick: () => setRail(true),
+        title: "展开左侧设计方案库",
+      });
+    }
+    dockItems.push({
+      id: "macro",
+      label: "材质微距",
+      icon: <ZoomIn size={13} />,
+      active: macro,
+      onClick: () => setMacro(prev => !prev),
+      title: "打开/关闭当前分区材质微距视窗",
+    });
+    if (!solo) {
+      dockItems.push(
+        {
+          id: "split",
+          label: "滑动分屏",
+          icon: <Columns2 size={13} />,
+          active: split !== null,
+          dividerBefore: true,
+          onClick: () => setSplit(prev => (prev === null ? 50 : null)),
+          title: "切换 A/B 滑动分屏对比",
+        },
+        {
+          id: "diff",
+          label: "仅看差异",
+          icon: <Layers size={13} />,
+          active: differences,
+          onClick: () => setDifferences(prev => !prev),
+          title: "仅显示 A/B 存在差异的分区",
+        },
+      );
+    }
+    dockItems.push(
+      {
+        id: "pin",
+        label: "收藏版本",
+        icon: <Bookmark size={13} />,
+        dividerBefore: true,
+        onClick: () => {
+          if (ready) flow.pin(viewer.current?.candidateImage(variant));
+        },
+        title: ready ? "保存当前配色方案至方案库" : "正在载入模型",
+      },
+      {
+        id: "compare",
+        label: "方案对比",
+        icon: <LayoutGrid size={13} />,
+        onClick: () => flow.go(5),
+        title: "前往 03 方案对比",
+      },
+    );
+  }
+  dockItems.push({
+    id: "expand",
+    label: expanded ? "显示面板" : "隐藏面板",
+    icon: expanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />,
+    active: expanded,
+    dividerBefore: !compareForms,
+    onClick: () => setExpanded(prev => !prev),
+    title: expanded ? "恢复左右面板" : "全屏欣赏 3D 鞋履 (Esc 退出)",
+  });
+
   handlersRef.current = {
     pick: (pickedVariant, pickedRegion) => {
       selectVariantAndRegion(pickedVariant, pickedRegion);
@@ -864,18 +906,50 @@ export function CmfWorkbench({
                 const rect=viewport.current!.getBoundingClientRect();
                 setSplit(Math.min(99,Math.max(1,Math.round((e.clientX-rect.left)/rect.width*100))));
               }}>↔</span></div>}
-            <div className="compare-tools">
-              {!compareForms&&<>
-              {!rail&&<button onClick={()=>setRail(true)}>方案库</button>}
-              <button aria-pressed={macro} onClick={()=>setMacro(!macro)}>材质微距</button>
-              {!solo&&<><button aria-pressed={split!==null} onClick={()=>setSplit(split===null?50:null)}>滑动分屏</button>
-              {split!==null&&<input type="range" aria-label="分屏位置" min="1" max="99" value={split} onChange={e=>setSplit(Number(e.target.value))}/>}
-              <button aria-pressed={differences} onClick={()=>setDifferences(!differences)}>仅看差异</button></>}
-              <button disabled={!ready} onClick={()=>flow.pin(viewer.current?.candidateImage(variant))}>收藏版本</button>
-              <button onClick={()=>flow.go(5)}>方案对比</button></>}
-              <button onClick={()=>setExpanded(!expanded)}>{expanded?"显示面板":"隐藏面板"}</button>
+            <div className="cmf-dock-shell">
+              {!compareForms && !solo && split !== null && (
+                <div className="cmf-split-pill">
+                  <span className="cmf-split-pill-label">分屏</span>
+                  <input
+                    type="range"
+                    aria-label="分屏位置"
+                    min="1"
+                    max="99"
+                    value={split}
+                    onChange={e => setSplit(Number(e.target.value))}
+                  />
+                  <span className="cmf-split-pill-val technical">{split}%</span>
+                </div>
+              )}
+              <StudioDock
+                items={dockItems}
+                magnification={1.12}
+                distance={88}
+                className="cmf-studio-dock"
+                ariaLabel="视口快捷工具栏"
+              />
             </div>
-            {macro&&!compareForms&&<div className="macro6"><StudioStage live items={[{asset,id:variant,recipe,shield:dustShield}]} lighting={lighting} view={region.id.startsWith("upper.")?"upperDetail":region.id==="midsole.bridge"?"midfoot":fold==="miura"?"fore":"detail"}/></div>}
+            {macro && !compareForms && (
+              <div className="macro6 cmf-macro-pip">
+                <div className="cmf-macro-head">
+                  <span className="cmf-macro-title">材质微距 · {activeRegionLabel}</span>
+                  <button
+                    type="button"
+                    className="cmf-macro-close"
+                    aria-label="关闭材质微距"
+                    onClick={() => setMacro(false)}
+                  >
+                    <X size={11} aria-hidden="true" />
+                  </button>
+                </div>
+                <StudioStage
+                  live
+                  items={[{ asset, id: variant, recipe, shield: dustShield }]}
+                  lighting={lighting}
+                  view={region.id.startsWith("upper.") ? "upperDetail" : region.id === "midsole.bridge" ? "midfoot" : fold === "miura" ? "fore" : "detail"}
+                />
+              </div>
+            )}
             <div className="cmf-tile-labels" data-solo={solo&&!compareForms}>
               {compareForms ? forms.map(form => (
                 <div className="cmf-tile" key={form.key}>
@@ -923,7 +997,7 @@ export function CmfWorkbench({
                 >
                   <span className="cmf-spec-tag">A</span>
                   <i className="cmf-swatch-xs" style={{ background: assignmentA.color }} aria-hidden="true" />
-                  <span className="technical">{assignmentA.color.toUpperCase()}</span>
+                  <DecryptedMetric value={assignmentA.color.toUpperCase()} className="technical" duration={0.28} />
                   <span className="cmf-spec-finish">{finishShortLabel(assignmentA.finish)}</span>
                 </button>
                 <span className="cmf-vs">vs</span>
@@ -935,7 +1009,7 @@ export function CmfWorkbench({
                 >
                   <span className="cmf-spec-tag">B</span>
                   <i className="cmf-swatch-xs" style={{ background: assignmentB.color }} aria-hidden="true" />
-                  <span className="technical">{assignmentB.color.toUpperCase()}</span>
+                  <DecryptedMetric value={assignmentB.color.toUpperCase()} className="technical" duration={0.28} />
                   <span className="cmf-spec-finish">{finishShortLabel(assignmentB.finish)}</span>
                 </button>
                 {proceduralSole?.atssl && (
@@ -944,13 +1018,26 @@ export function CmfWorkbench({
                     title={`ATSSL 5D 力学摘要 · ${proceduralSole.label} · DFM ${proceduralSole.atssl.dfm.overall.toUpperCase()}`}
                   >
                     <span className="cmf-atssl-tag">估算</span>
-                    <span>DS I {proceduralSole.atssl.ds1.toFixed(1)}</span>
+                    <span>
+                      DS I <DecryptedMetric value={proceduralSole.atssl.ds1} decimals={1} duration={0.32} />
+                    </span>
                     <span className="cmf-dot-sep">/</span>
-                    <span>DS II {proceduralSole.atssl.ds2.toFixed(1)}</span>
+                    <span>
+                      DS II <DecryptedMetric value={proceduralSole.atssl.ds2} decimals={1} duration={0.32} />
+                    </span>
                     <span className="cmf-dot-sep">/</span>
-                    <span>ER {proceduralSole.atssl.energyReturnPct.toFixed(0)}%</span>
+                    <span>
+                      ER <DecryptedMetric value={proceduralSole.atssl.energyReturnPct} decimals={0} suffix="%" duration={0.32} />
+                    </span>
                     <span className="cmf-dot-sep">/</span>
-                    <span>ν {proceduralSole.atssl.effectiveNu >= 0 ? "+" : ""}{proceduralSole.atssl.effectiveNu.toFixed(2)}</span>
+                    <span>
+                      ν <DecryptedMetric
+                        value={proceduralSole.atssl.effectiveNu}
+                        decimals={2}
+                        prefix={proceduralSole.atssl.effectiveNu >= 0 ? "+" : ""}
+                        duration={0.32}
+                      />
+                    </span>
                   </div>
                 )}
               </div>
@@ -1044,28 +1131,26 @@ export function CmfWorkbench({
             </div>
           </div>
 
-          {/* Row 2 (28px): 3-Tab SpaceX Mission Inspector Switcher with GSAP Flip Indicator */}
+          {/* Row 2: Single-line Focus Telemetry Banner + 4-Tab FlipTabs Switcher */}
           <RangeHint flow={flow} project={project} preview={()=>viewer.current?.highlightRegion(variant,region.id)}/>
-          <div ref={inspectorTabRef} className="cmf-inspector-tabs" role="tablist" aria-label="参数面板切换">
-            {INSPECTOR_TABS.map(tab => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={inspectorTab === tab.id}
-                aria-pressed={inspectorTab === tab.id}
-                onClick={() => selectInspectorTab(tab.id)}
-              >
-                {inspectorTab === tab.id && (
-                  <span className="cmf-pill-indicator" data-flip-id="cmf-inspector-tab-pill" aria-hidden="true" />
-                )}
-                <span className="cmf-pill-label">{tab.label}</span>
-              </button>
-            ))}
-          </div>
+          <FlipTabs
+            items={INSPECTOR_TABS}
+            activeId={inspectorTab}
+            onSelect={id => selectInspectorTab(id as InspectorTab)}
+            variant="pill"
+            className="cmf-inspector-tabs cmf-inspector-flip-tabs"
+            ariaLabel="参数面板切换"
+          />
 
-          {/* Tab Panel Body — Strict 100dvh Zero-Scroll inside 636px & 816px */}
-          <div ref={tabBodyRef} className="cmf-inspector-body" role="tabpanel">
+          {/* Tab Panel Body — AnimatedPanel fade transition, strict 100dvh zero-clipping */}
+          <AnimatedPanel
+            direction="fade"
+            distance={0}
+            duration={0.26}
+            triggerKey={inspectorTab}
+            className="cmf-inspector-body"
+            role="tabpanel"
+          >
             {inspectorTab==="tasks"?<Tasks project={project} flow={flow} change={change} edit={edit}/>:inspectorTab === "presets" ? (
               <div className="cmf-tab-presets">
                 <div className="cmf-preset-filters" role="group" aria-label="按汇报类别筛选配色预设">
@@ -1090,11 +1175,10 @@ export function CmfWorkbench({
                   {filteredPresets.map(preset => {
                     const isActive = recipe.name === preset.name || recipe.name === preset.label;
                     return (
-                      <button
+                      <GlareSwatch
                         key={preset.id}
-                        type="button"
+                        active={isActive}
                         className="cmf-preset-card"
-                        data-active={isActive}
                         title={`${preset.name} (${preset.sourceTag}) · ${preset.subtitle}`}
                         onClick={event => applyPreset(preset.id, event.currentTarget)}
                       >
@@ -1116,7 +1200,7 @@ export function CmfWorkbench({
                             <i key={i} style={{ background: hex }} />
                           ))}
                         </div>
-                      </button>
+                      </GlareSwatch>
                     );
                   })}
                 </div>
@@ -1325,6 +1409,7 @@ export function CmfWorkbench({
                     </div>
                     <div className="cmf-pattern-micro">
                       <label className="cmf-mini-swatch" title="流线渐变副色">
+                        <span className="cmf-mini-swatch-dot" style={{ background: patternRecipe.secondaryColor }} aria-hidden="true" />
                         <input
                           type="color"
                           aria-label="流线副色"
@@ -1334,6 +1419,7 @@ export function CmfWorkbench({
                         <span>副色</span>
                       </label>
                       <label className="cmf-mini-swatch" title="热熔 TPU 骨架 / 鞍座饰条色">
+                        <span className="cmf-mini-swatch-dot" style={{ background: patternRecipe.accentColor }} aria-hidden="true" />
                         <input
                           type="color"
                           aria-label="热熔饰条色"
@@ -1428,6 +1514,7 @@ export function CmfWorkbench({
                       </button>
                     </div>
                     <label className="cmf-facet-color" title="A桥单折面点色（默认鼠尾草绿 #697D75）">
+                      <span className="cmf-mini-swatch-dot" style={{ background: bridgeAccent.color }} aria-hidden="true" />
                       <input
                         type="color"
                         aria-label="A桥折面点色"
@@ -1575,7 +1662,7 @@ export function CmfWorkbench({
                 </div>
               </div>
             )}
-          </div>
+          </AnimatedPanel>
         </aside>
       )}
     </WorkbenchShell>

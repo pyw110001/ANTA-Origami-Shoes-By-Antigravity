@@ -18,6 +18,16 @@ import {
 } from "./portfolio.ts";
 import { StudioStage, Swatches, ViewControls, strategies, sameColor, sheet } from "./StudioStage.tsx";
 import { Delivery } from "./Proposal.tsx";
+import {
+  AnimatedPanel,
+  BlurText,
+  DecryptedMetric,
+  FlipTabs,
+  GlareSwatch,
+  MagneticButton,
+  ShinyBadge,
+  SpotlightCard,
+} from "./ui/bits/index.ts";
 export { PresentationDeck } from "./Proposal.tsx";
 export type StudioProps = { project: CmfProject; bindings: WorkbenchBindings; forms: readonly FoldEntry[] };
 export function StudioWorkspace(props: StudioProps) {
@@ -143,8 +153,8 @@ function Home({
   return (
     <section className="model-home">
       <div className="selection-head">
-        <div>
-          <h2>{brief.goal || "鞋型选评"}</h2>
+        <div className="selection-title-block">
+          <BlurText as="h2" text={brief.goal || "鞋型选评"} triggerKey={brief.goal || "home"} />
           <p>{brief.words}</p>
         </div>
         <div className="baseline">
@@ -157,21 +167,34 @@ function Home({
               <option value="1">1.12×</option>
             </select>
           </label>
-          <button className="outline6" onClick={() => dialog.current?.showModal()}>
-            <BookOpen size={15} />
+          <MagneticButton variant="outline" className="outline6" onClick={() => dialog.current?.showModal()}>
+            <BookOpen size={14} />
             设计任务书
-          </button>
+          </MagneticButton>
         </div>
       </div>
       <div className="triptych">
         <div className="model-list">
           {forms.map((f, i) => (
-            <button key={f.key} aria-pressed={i === idx} onClick={() => select(i)}>
+            <SpotlightCard
+              as="button"
+              key={f.key}
+              active={i === idx}
+              aria-pressed={i === idx}
+              className="fold-bay-card"
+              onClick={() => select(i)}
+            >
               <span className="tile-number">0{i + 1}</span>
               <b>{f.label}</b>
-              <span>{strategies[f.key].aim}</span>
-              {i === idx ? <Check className="tick" size={19} /> : i === 2 ? <small>通勤推荐</small> : null}
-            </button>
+              <span className="fold-bay-aim">{strategies[f.key].aim}</span>
+              {i === idx ? (
+                <Check className="tick" size={17} />
+              ) : i === 2 ? (
+                <ShinyBadge active={false} className="fold-rec-badge">
+                  通勤推荐
+                </ShinyBadge>
+              ) : null}
+            </SpotlightCard>
           ))}
         </div>
         <div className="shoe-row">
@@ -182,55 +205,65 @@ function Home({
             lighting={flow.lighting}
             pick={pick}
           />
+          <ViewControls
+            floating
+            view={view}
+            setView={setView}
+            flow={flow}
+            hot={hot}
+            onToggleHot={() => setHot(!hot)}
+          />
         </div>
         <div className="model-tags">
           {forms.map((f, i) => (
-            <button key={f.key} aria-pressed={i === idx} onClick={() => select(i, strategies[f.key].feature)}>
+            <button
+              type="button"
+              key={f.key}
+              aria-pressed={i === idx}
+              onClick={() => select(i, strategies[f.key].feature)}
+            >
               {strategies[f.key].focus}
               <span>{strategies[f.key].words}</span>
             </button>
           ))}
         </div>
       </div>
-      <div className="model-tools">
-        <ViewControls view={view} setView={setView} flow={flow} />
-        <button className="outline6" aria-pressed={hot} onClick={() => setHot(!hot)}>
-          折纸热点
-        </button>
-      </div>
-      <div className="language-panel">
-        <div>
+      <AnimatedPanel direction="up" distance={8} duration={0.34} className="language-panel language-panel-card">
+        <div className="lang-col">
           <div className="caption6">{form.label} · 观察部位</div>
-          <div className="feature-list">
-            {features.map((f) => (
-              <button key={f.id} aria-pressed={feature.id === f.id} onClick={() => select(idx, f.id)}>
-                {f.label}
-              </button>
-            ))}
-          </div>
-          <p>
-            实际着色范围　<strong>{rangeLabel(manifest, feature.region)}</strong>
+          <FlipTabs
+            className="feature-flip-tabs"
+            items={features.map((f) => ({ id: f.id, label: f.label }))}
+            activeId={feature.id}
+            onSelect={(id) => select(idx, id)}
+            variant="pill"
+            ariaLabel={`${form.label} 观察部位`}
+          />
+          <p className="lang-range">
+            实际着色范围 <strong className="lang-range-val">{rangeLabel(manifest, feature.region)}</strong>
           </p>
         </div>
-        <div>
+        <div className="lang-col lang-editorial">
           <div className="caption6">色彩与工艺</div>
           <p>
             {featureColor[feature.id] ?? spec.color}
             {spec.upper}。
           </p>
-          <p className="warn6">打样关注　{spec.risk}</p>
+          <p className="warn6">打样关注 · {spec.risk}</p>
         </div>
-        <div>
-          <button className="cta6" onClick={apply}>
-            选定{form.label}，在此设计 <ArrowRight size={16} />
-          </button>
-          <small>{manifest.revision}</small>
+        <div className="lang-col lang-cta-col">
+          <MagneticButton variant="primary" className="cta6" onClick={apply}>
+            选定{form.label}，在此设计 <ArrowRight size={15} />
+          </MagneticButton>
+          <small className="lang-rev">
+            <DecryptedMetric value={manifest.revision} />
+          </small>
         </div>
-      </div>
+      </AnimatedPanel>
       <dialog className="brief-dialog" ref={dialog}>
         <div className="dialog-title">
           <h2>设计任务书</h2>
-          <button onClick={() => dialog.current?.close()} aria-label="关闭">
+          <button type="button" onClick={() => dialog.current?.close()} aria-label="关闭">
             <X />
           </button>
         </div>
@@ -271,9 +304,9 @@ function Home({
             <p>{d}</p>
           </div>
         ))}
-        <button className="cta6" onClick={() => dialog.current?.close()}>
+        <MagneticButton variant="primary" className="cta6" onClick={() => dialog.current?.close()}>
           完成
-        </button>
+        </MagneticButton>
       </dialog>
     </section>
   );
@@ -313,13 +346,21 @@ function Compare({ project, bindings: { flow } }: StudioProps) {
     patch({ ids });
     setId(value);
   }
+  const currentScore = score(n, p.weights);
+  const verifiedReady = ready.filter((x) => x.status === "已验证").length;
   return (
     <section className="compare6">
       <div className="compare-stage">
         <header>
-          <h2>{fold ? FOLD_NAMES[fold] : "独立装配"} · 方案对比</h2>
-          <div>
+          <BlurText
+            as="h2"
+            text={`${fold ? FOLD_NAMES[fold] : "独立装配"} · 方案对比`}
+            triggerKey={fold ?? "ind"}
+          />
+          <div className="compare-header-actions">
             <button
+              type="button"
+              className="compare-tool-btn"
               aria-pressed={!!(split !== null)}
               onClick={() => {
                 if (split === null) {
@@ -329,20 +370,28 @@ function Compare({ project, bindings: { flow } }: StudioProps) {
               }}
               disabled={list.length < 2}
             >
-              <ChevronsLeftRight size={16} />
+              <ChevronsLeftRight size={15} />
               滑动分屏
             </button>
-            <button disabled={list.length < 2} aria-pressed={diff} onClick={() => setDiff(!diff)}>
+            <button
+              type="button"
+              className="compare-tool-btn"
+              disabled={list.length < 2}
+              aria-pressed={diff}
+              onClick={() => setDiff(!diff)}
+            >
               仅看外观差异
             </button>
             {list.length < 3 && all.length > list.length && (
               <button
+                type="button"
+                className="compare-tool-btn"
                 onClick={() => {
                   patch({ ids: [...p.ids, all.find((x) => !p.ids.includes(x.id))!.id] });
                   setSplit(null);
                 }}
               >
-                <Plus size={15} />
+                <Plus size={14} />
                 增加对照
               </button>
             )}
@@ -350,7 +399,8 @@ function Compare({ project, bindings: { flow } }: StudioProps) {
         </header>
         <div className="compare-picks">
           {list.map((item, i) => (
-            <div key={item.id} data-active={item.id === c.id}>
+            <div key={item.id} className="compare-pick-pill" data-active={item.id === c.id}>
+              <span className="pick-index">0{i + 1}</span>
               <select
                 aria-label={"对照版本 " + (i + 1)}
                 value={item.id}
@@ -364,10 +414,13 @@ function Compare({ project, bindings: { flow } }: StudioProps) {
               </select>
               {list.length > 2 && (
                 <button
+                  type="button"
+                  className="pick-remove-btn"
                   aria-label={"移出对照 " + (i + 1)}
+                  title="移出对照"
                   onClick={() => patch({ ids: p.ids.filter((x) => x !== item.id) })}
                 >
-                  <X size={14} />
+                  <X size={13} />
                 </button>
               )}
             </div>
@@ -387,6 +440,7 @@ function Compare({ project, bindings: { flow } }: StudioProps) {
             <>
               <i style={{ left: split + "%" }} />
               <input
+                className="compare-split-range"
                 type="range"
                 min={0}
                 max={100}
@@ -396,122 +450,182 @@ function Compare({ project, bindings: { flow } }: StudioProps) {
               />
             </>
           )}
+          <ViewControls
+            floating
+            flow={flow}
+            view={view}
+            setView={(v) => {
+              setView(v);
+              bump((n) => n + 1);
+            }}
+          />
         </div>
         <div className="compare-labels">
-          {list.map((x) => (
-            <button key={x.id} aria-pressed={x.id === c.id} onClick={() => setId(x.id)}>
-              <Swatches recipe={x.recipe} />
-              <b>{x.recipe.name}</b>
-              <span>
-                {x.id === p.primary ? "主推" : x.id === p.alternate ? "备选" : "候选"} ·{" "}
-                {score(s.notes[x.id] ?? blankNotes(), p.weights) ?? "未评分"}
-              </span>
-            </button>
-          ))}
+          {list.map((x) => {
+            const cardScore = score(s.notes[x.id] ?? blankNotes(), p.weights);
+            const isActive = x.id === c.id;
+            return (
+              <SpotlightCard
+                as="div"
+                key={x.id}
+                role="button"
+                tabIndex={0}
+                active={isActive}
+                aria-pressed={isActive}
+                className="compare-card"
+                onClick={() => setId(x.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setId(x.id);
+                  }
+                }}
+              >
+                <GlareSwatch
+                  active={isActive}
+                  className="compare-swatch-glare"
+                  aria-label={`查看 ${x.recipe.name} 配色`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setId(x.id);
+                  }}
+                >
+                  <Swatches recipe={x.recipe} />
+                </GlareSwatch>
+                <div className="compare-card-head">
+                  <b>{x.recipe.name}</b>
+                  {x.id === p.primary ? (
+                    <ShinyBadge active>主推</ShinyBadge>
+                  ) : x.id === p.alternate ? (
+                    <ShinyBadge active={false}>备选</ShinyBadge>
+                  ) : (
+                    <span className="compare-role-muted">候选</span>
+                  )}
+                </div>
+                <div className="compare-card-meta">
+                  <span>v{x.revision ?? 1}</span>
+                  <span>
+                    <DecryptedMetric value={cardScore ?? "未评分"} />
+                  </span>
+                </div>
+              </SpotlightCard>
+            );
+          })}
         </div>
-        <ViewControls
-          flow={flow}
-          view={view}
-          setView={(v) => {
-            setView(v);
-            bump((n) => n + 1);
-          }}
-        />
       </div>
       <aside className="notes6">
-        <div className="note-heading">
-          <h3>{versionName(c)}</h3>
-          <button onClick={() => flow.restore(c)}>继续设计</button>
-        </div>
-        <div className="lead-actions">
-          <button
-            className="cta6"
-            onClick={() =>
-              patch({ primary: c.id, alternate: p.alternate === c.id ? p.primary : p.alternate })
-            }
-          >
-            {p.primary === c.id ? "✓ 已设主推" : "设为主推"}
-          </button>
-          <button
-            className="outline6"
-            disabled={p.primary === c.id}
-            onClick={() => patch({ alternate: p.alternate === c.id ? undefined : c.id })}
-          >
-            {p.alternate === c.id ? "取消备选" : "设为备选"}
-          </button>
-        </div>
-        <p>
-          主推　{p.primary ? versionName(all.find((x) => x.id === p.primary)!) : "待指定"}
-          <br />
-          备选　{p.alternate ? versionName(all.find((x) => x.id === p.alternate)!) : "待指定"}
-        </p>
-        {(["reason", "pros", "risk", "feedback"] as const).map((key, i) => (
-          <label key={key}>
-            {["设计理由", "方案优点", "风险与修改建议", "甲方意见"][i]}
-            <textarea
-              rows={2}
-              maxLength={200}
-              value={n[key]}
-              onChange={(e) => comment({ [key]: e.target.value })}
-            />
-          </label>
-        ))}
-        <details>
-          <summary>CMF 评价　{score(n, p.weights) ?? "待评分"} / 100</summary>
-          <p>每项 1–5 分，填写全部依据且权重合计为 100% 后计分。可直接指定主推。</p>
-          {dimensions.map((d, i) => (
-            <div className="criterion6" key={d}>
-              <span>{d}</span>
-              <input
-                type="number"
-                aria-label={d + "权重"}
-                min={0}
-                max={100}
-                value={p.weights[i]}
-                onChange={(e) =>
-                  patch({
-                    weights: p.weights.map((w, j) =>
-                      j === i ? Math.min(100, Math.max(0, Math.round(+e.target.value))) : w,
-                    ),
-                  })
-                }
-              />
-              %
-              <select
-                aria-label={d + "评分"}
-                value={n.scores[i]}
-                onChange={(e) => comment({ scores: n.scores.map((v, j) => (j === i ? +e.target.value : v)) })}
-              >
-                {[0, 1, 2, 3, 4, 5].map((v) => (
-                  <option value={v} key={v}>
-                    {v || "—"}
-                  </option>
-                ))}
-              </select>
-              <input
-                aria-label={d + "依据"}
-                placeholder="评价依据"
-                maxLength={150}
-                value={n.basis[i]}
-                onChange={(e) => comment({ basis: n.basis.map((v, j) => (j === i ? e.target.value : v)) })}
-              />
+        <AnimatedPanel direction="right" distance={10} duration={0.34} triggerKey={c.id} className="notes6-anim">
+          <div className="note-heading">
+            <h3>{versionName(c)}</h3>
+            <MagneticButton variant="outline" className="outline6" onClick={() => flow.restore(c)}>
+              继续设计
+            </MagneticButton>
+          </div>
+          <div className="lead-actions">
+            <MagneticButton
+              variant="primary"
+              className="cta6"
+              onClick={() =>
+                patch({ primary: c.id, alternate: p.alternate === c.id ? p.primary : p.alternate })
+              }
+            >
+              {p.primary === c.id ? "✓ 已设主推" : "设为主推"}
+            </MagneticButton>
+            <MagneticButton
+              variant="outline"
+              className="outline6"
+              disabled={p.primary === c.id}
+              onClick={() => patch({ alternate: p.alternate === c.id ? undefined : c.id })}
+            >
+              {p.alternate === c.id ? "取消备选" : "设为备选"}
+            </MagneticButton>
+          </div>
+          <div className="lead-status-box">
+            <div>
+              <span>主推</span>
+              <b>{p.primary ? versionName(all.find((x) => x.id === p.primary)!) : "待指定"}</b>
             </div>
+            <div>
+              <span>备选</span>
+              <b>{p.alternate ? versionName(all.find((x) => x.id === p.alternate)!) : "待指定"}</b>
+            </div>
+          </div>
+          {(["reason", "pros", "risk", "feedback"] as const).map((key, i) => (
+            <label key={key}>
+              {["设计理由", "方案优点", "风险与修改建议", "甲方意见"][i]}
+              <textarea
+                rows={2}
+                maxLength={200}
+                value={n[key]}
+                onChange={(e) => comment({ [key]: e.target.value })}
+              />
+            </label>
           ))}
-          <p>权重合计 {total}%</p>
-        </details>
-        <details>
-          <summary>
-            打样进度　{ready.filter((x) => x.status === "已验证").length} / {ready.length}
-          </summary>
-          {ready.map((t) => (
-            <p key={t.label}>
-              {t.label}　{t.status} · {t.owner || "待分配"}
-            </p>
-          ))}
-        </details>
-        <button className="cta6" onClick={() => flow.go(6)}>
-          编排提案 <ArrowRight size={16} />
-        </button>
+          <details>
+            <summary>
+              <span>CMF 评价</span>
+              <span className="summary-metric">
+                <DecryptedMetric value={currentScore ?? "待评分"} /> / 100
+              </span>
+            </summary>
+            <p>每项 1–5 分，填写全部依据且权重合计为 100% 后计分。可直接指定主推。</p>
+            {dimensions.map((d, i) => (
+              <div className="criterion6" key={d}>
+                <span>{d}</span>
+                <input
+                  type="number"
+                  aria-label={d + "权重"}
+                  min={0}
+                  max={100}
+                  value={p.weights[i]}
+                  onChange={(e) =>
+                    patch({
+                      weights: p.weights.map((w, j) =>
+                        j === i ? Math.min(100, Math.max(0, Math.round(+e.target.value))) : w,
+                      ),
+                    })
+                  }
+                />
+                %
+                <select
+                  aria-label={d + "评分"}
+                  value={n.scores[i]}
+                  onChange={(e) => comment({ scores: n.scores.map((v, j) => (j === i ? +e.target.value : v)) })}
+                >
+                  {[0, 1, 2, 3, 4, 5].map((v) => (
+                    <option value={v} key={v}>
+                      {v || "—"}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  aria-label={d + "依据"}
+                  placeholder="评价依据"
+                  maxLength={150}
+                  value={n.basis[i]}
+                  onChange={(e) => comment({ basis: n.basis.map((v, j) => (j === i ? e.target.value : v)) })}
+                />
+              </div>
+            ))}
+            <p>权重合计 {total}%</p>
+          </details>
+          <details>
+            <summary>
+              <span>打样进度</span>
+              <span className="summary-metric">
+                <DecryptedMetric value={verifiedReady} decimals={0} /> / {ready.length}
+              </span>
+            </summary>
+            {ready.map((t) => (
+              <p key={t.label}>
+                {t.label}　{t.status} · {t.owner || "待分配"}
+              </p>
+            ))}
+          </details>
+          <MagneticButton variant="primary" className="cta6 notes6-cta" onClick={() => flow.go(6)}>
+            编排提案 <ArrowRight size={15} />
+          </MagneticButton>
+        </AnimatedPanel>
       </aside>
     </section>
   );

@@ -1,11 +1,14 @@
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { Flip } from "gsap/Flip";
+import { Observer } from "gsap/Observer";
+import { ScrambleTextPlugin } from "gsap/ScrambleTextPlugin";
+import { SplitText } from "gsap/SplitText";
 import type { RefObject } from "react";
 
-gsap.registerPlugin(Flip, useGSAP);
+gsap.registerPlugin(Flip, Observer, ScrambleTextPlugin, SplitText, useGSAP);
 
-export { Flip, gsap, useGSAP };
+export { Flip, gsap, Observer, ScrambleTextPlugin, SplitText, useGSAP };
 
 /** Shared studio motion constants */
 export const EASE_OUT = "power3.out" as const;
