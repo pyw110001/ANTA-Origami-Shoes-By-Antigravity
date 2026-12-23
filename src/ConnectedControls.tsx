@@ -1,3 +1,4 @@
+import { uiText } from "./i18n.ts";
 import { useId, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, LocateFixed, RotateCcw } from "lucide-react";
 import { REGIONS, REGION_NAME, SOLE_RANGES, type Region, type SoleSettings } from "./design.ts";
@@ -47,7 +48,7 @@ export function TemplateRow({ active, onPreset }: { active: PresetId; onPreset: 
   }
 
   return (
-    <div ref={rowRef} className="template-row" role="group" aria-label="预设模板" data-gsap="reveal">
+    <div ref={rowRef} className="template-row" role="group" aria-label={uiText("预设模板")} data-gsap="reveal">
       {PRESETS.map(preset => {
         const isActive = preset.id === active;
         return (
@@ -56,11 +57,11 @@ export function TemplateRow({ active, onPreset }: { active: PresetId; onPreset: 
             key={preset.id}
             className="template-button"
             aria-pressed={isActive}
-            title={preset.hint}
+            title={uiText(preset.hint)}
             onClick={() => choose(preset.id)}
           >
             {isActive && <span className="template-active-pill" data-flip-id={"tpl-" + flipId} aria-hidden="true" />}
-            <strong className="template-label">{preset.name}</strong>
+            <strong className="template-label">{uiText(preset.name)}</strong>
           </button>
         );
       })}
@@ -85,12 +86,12 @@ export function SheetLayoutControls({ design, sheet, region, onRegion, onPreset,
   return (
     <>
       <div className="inspector-head" data-gsap="reveal">
-        <h2>排布参数</h2>
+        <h2>{uiText("排布参数")}</h2>
         <span className="inspector-meta technical">{sole.length} × {sole.width} mm</span>
       </div>
       <TemplateRow active={design.preset} onPreset={onPreset} />
       <MissionTabs
-        ariaLabel="排布参数面板"
+        ariaLabel={uiText("排布参数面板")}
         active={panelTab}
         onChange={setPanelTab}
         tabs={[
@@ -102,25 +103,25 @@ export function SheetLayoutControls({ design, sheet, region, onRegion, onPreset,
         <div className="mission-panel-stack" data-gsap="reveal">
           <section className="inspector-section zone-section v2-zone">
             <div className="section-title">
-              <h3>分区密度</h3>
+              <h3>{uiText("分区密度")}</h3>
               <span className="fine technical">
-                {REGION_NAME[region]} <strong data-testid="region-count">{sheet.counts[region]}</strong> 单元 · {percent(sheet.coverage[region])}
+                {uiText(REGION_NAME[region])} <strong data-testid="region-count">{sheet.counts[region]}</strong> {uiText("单元 ·")} {uiText(percent(sheet.coverage[region]))}
               </span>
             </div>
             <ZoneTabs region={region} onRegion={onRegion} />
             <ZoneMap outline={sheet.outline} sole={sole} region={region} />
             <div className="density-facts">
-              <span>{REGION_NAME[region]}分布密度</span>
-              <span className="technical">{regionDensity} 个/100 cm²</span>
+              <span>{uiText(REGION_NAME[region])}{uiText("分布密度")}</span>
+              <span className="technical">{uiText(regionDensity)} {uiText("个/100 cm²")}</span>
             </div>
           </section>
           <section className="inspector-section param-block">
             <div className="param-grid-2">
               <div className="param-cell" key={region}>
                 <div className="param-cell-head">
-                  <span>节距缩减</span>
+                  <span>{uiText("节距缩减")}</span>
                   <NumericField
-                    label="节距缩减"
+                    label={uiText("节距缩减")}
                     unit="%"
                     value={design.density[region]}
                     range={CONNECTED_RANGES.density}
@@ -129,7 +130,7 @@ export function SheetLayoutControls({ design, sheet, region, onRegion, onPreset,
                   />
                 </div>
                 <Slider
-                  label="节距缩减滑块"
+                  label={uiText("节距缩减滑块")}
                   value={design.density[region]}
                   range={CONNECTED_RANGES.density}
                   onChange={value => onDesign({ density: { ...design.density, [region]: value } })}
@@ -137,9 +138,9 @@ export function SheetLayoutControls({ design, sheet, region, onRegion, onPreset,
               </div>
               <div className="param-cell">
                 <div className="param-cell-head">
-                  <span>整体方向</span>
+                  <span>{uiText("整体方向")}</span>
                   <NumericField
-                    label="整体方向"
+                    label={uiText("整体方向")}
                     unit="°"
                     value={design.rotation}
                     range={CONNECTED_RANGES.rotation}
@@ -148,14 +149,14 @@ export function SheetLayoutControls({ design, sheet, region, onRegion, onPreset,
                   />
                 </div>
                 <Slider
-                  label="整体方向滑块"
+                  label={uiText("整体方向滑块")}
                   value={design.rotation}
                   range={CONNECTED_RANGES.rotation}
                   onChange={rotation => onDesign({ rotation })}
                 />
               </div>
               <NumericField
-                label="名义展开长"
+                label={uiText("名义展开长")}
                 unit="mm"
                 value={design.unitLength}
                 range={CONNECTED_RANGES.unitLength}
@@ -163,7 +164,7 @@ export function SheetLayoutControls({ design, sheet, region, onRegion, onPreset,
                 onChange={unitLength => onDesign({ unitLength })}
               />
               <NumericField
-                label="名义展开宽"
+                label={uiText("名义展开宽")}
                 unit="mm"
                 value={design.unitWidth}
                 range={CONNECTED_RANGES.unitWidth}
@@ -173,11 +174,11 @@ export function SheetLayoutControls({ design, sheet, region, onRegion, onPreset,
             </div>
             <div className="angles-compact">
               <div className="section-title">
-                <span className="param-label">参考折角</span>
-                <span className="fine technical">上限 {safeAngle.toFixed(1)}°</span>
+                <span className="param-label">{uiText("参考折角")}</span>
+                <span className="fine technical">{uiText("上限")} {uiText(safeAngle.toFixed(1))}°</span>
               </div>
               <AngleField
-                label="参考折角"
+                label={uiText("参考折角")}
                 unit="°"
                 value={design.angle}
                 range={[0, safeAngle]}
@@ -191,50 +192,50 @@ export function SheetLayoutControls({ design, sheet, region, onRegion, onPreset,
         <div className="mission-panel-stack" data-gsap="reveal">
           <section className="inspector-section">
             <div className="section-title">
-              <h3>鞋底轮廓尺寸</h3>
-              <span className="fine technical">概念右脚</span>
+              <h3>{uiText("鞋底轮廓尺寸")}</h3>
+              <span className="fine technical">{uiText("概念右脚")}</span>
             </div>
             <div className="outline-fields outline-fields--flat">
-              <NumericField label="鞋底长度" unit="mm" value={sole.length} range={SOLE_RANGES.length} onChange={length => onSole({ length })} />
-              <NumericField label="鞋底宽度" unit="mm" value={sole.width} range={SOLE_RANGES.width} onChange={width => onSole({ width })} />
-              <NumericField label="边缘留量" unit="mm" value={sole.margin} range={SOLE_RANGES.margin} step={0.5} onChange={margin => onSole({ margin })} />
+              <NumericField label={uiText("鞋底长度")} unit="mm" value={sole.length} range={SOLE_RANGES.length} onChange={length => onSole({ length })} />
+              <NumericField label={uiText("鞋底宽度")} unit="mm" value={sole.width} range={SOLE_RANGES.width} onChange={width => onSole({ width })} />
+              <NumericField label={uiText("边缘留量")} unit="mm" value={sole.margin} range={SOLE_RANGES.margin} step={0.5} onChange={margin => onSole({ margin })} />
             </div>
           </section>
           <section className="inspector-section">
             <div className="section-title">
-              <h3>覆盖率遥测</h3>
-              <span className="status-badge status-badge--ok">全区连通</span>
+              <h3>{uiText("覆盖率遥测")}</h3>
+              <span className="status-badge status-badge--ok">{uiText("全区连通")}</span>
             </div>
             <div className="telemetry-grid">
               <div className="telemetry-card">
-                <span>留边内总覆盖</span>
-                <strong>{percent(sheet.coverage.total)}</strong>
+                <span>{uiText("留边内总覆盖")}</span>
+                <strong>{uiText(percent(sheet.coverage.total))}</strong>
               </div>
               <div className="telemetry-card">
-                <span>可见共边单元</span>
-                <strong><span data-testid="region-count">{sheet.cells.length}</span> 个</strong>
+                <span>{uiText("可见共边单元")}</span>
+                <strong><span data-testid="region-count">{sheet.cells.length}</span> {uiText("个")}</strong>
               </div>
               <div className="telemetry-card">
-                <span>初始芯层高度</span>
+                <span>{uiText("初始芯层高度")}</span>
                 <strong><AnimatedNumber value={sheet.initialHeight} decimals={2} suffix=" mm" /></strong>
               </div>
               <div className="telemetry-card">
-                <span>参考折角上限</span>
-                <strong className="telemetry-amber">{safeAngle.toFixed(1)}°</strong>
+                <span>{uiText("参考折角上限")}</span>
+                <strong className="telemetry-amber">{uiText(safeAngle.toFixed(1))}°</strong>
               </div>
             </div>
           </section>
           <section className="inspector-section">
             <div className="section-title">
-              <h3>三区分布统计</h3>
-              <span className="fine technical">单元 / 覆盖 / 密度</span>
+              <h3>{uiText("三区分布统计")}</h3>
+              <span className="fine technical">{uiText("单元 / 覆盖 / 密度")}</span>
             </div>
             <div className="zone-stats">
               {REGIONS.map(zone => (
                 <div key={zone} className="zone-stat">
-                  <span>{REGION_NAME[zone]}</span>
-                  <strong>{sheet.counts[zone]} 单元 · {percent(sheet.coverage[zone])}</strong>
-                  <span className="muted">{(sheet.counts[zone] * 10000 / sheet.zoneArea[zone]).toFixed(1)}</span>
+                  <span>{uiText(REGION_NAME[zone])}</span>
+                  <strong>{sheet.counts[zone]} {uiText("单元 ·")} {uiText(percent(sheet.coverage[zone]))}</strong>
+                  <span className="muted">{uiText((sheet.counts[zone] * 10000 / sheet.zoneArea[zone]).toFixed(1))}</span>
                 </div>
               ))}
             </div>
@@ -259,7 +260,7 @@ function CellDiagram({ sheet, index }: { sheet: Sheet; index: number }) {
       className="pattern-diagram sheet-pattern"
       viewBox={[minX - 4, minY - 4, maxX - minX + 8, maxY - minY + 8].join(" ")}
       role="img"
-      aria-label={"单元 " + cell.id + " 的展开折痕和共享边"}
+      aria-label={uiText("单元 " + cell.id + " 的展开折痕和共享边")}
     >
       <g className="pattern-facets">
         {cell.faces.map(i => (
@@ -296,46 +297,46 @@ export function SheetUnitControls({ sheet, index, angles, fraction, onFraction, 
   return (
     <>
       <div className="inspector-head" data-gsap="reveal">
-        <h2>共边单元</h2>
-        <span className="status-badge">{cell.id}</span>
+        <h2>{uiText("共边单元")}</h2>
+        <span className="status-badge">{uiText(cell.id)}</span>
       </div>
       <label className="cell-picker" data-gsap="reveal">
-        <span>选择单元</span>
-        <select aria-label="选择单元" value={cell.id} onChange={event => onSelect(event.currentTarget.value)}>
+        <span>{uiText("选择单元")}</span>
+        <select aria-label={uiText("选择单元")} value={cell.id} onChange={event => onSelect(event.currentTarget.value)}>
           {sheet.cells.map(item => (
-            <option key={item.id} value={item.id}>{REGION_NAME[item.region]} · {item.id}</option>
+            <option key={item.id} value={item.id}>{uiText(REGION_NAME[item.region])} · {uiText(item.id)}</option>
           ))}
         </select>
       </label>
       <section className="inspector-section pattern-section" data-gsap="reveal">
         <div className="section-title">
-          <h3>二维折痕</h3>
-          <span className="fine technical">{REGION_NAME[cell.region]}</span>
+          <h3>{uiText("二维折痕")}</h3>
+          <span className="fine technical">{uiText(REGION_NAME[cell.region])}</span>
         </div>
         <CellDiagram sheet={sheet} index={index} />
         <div className="legend">
-          <span><i className="legend-mountain" />山折</span>
-          <span><i className="legend-valley" />谷折</span>
-          <span><i />裁边</span>
+          <span><i className="legend-mountain" />{uiText("山折")}</span>
+          <span><i className="legend-valley" />{uiText("谷折")}</span>
+          <span><i />{uiText("裁边")}</span>
         </div>
       </section>
       <section className="inspector-section" data-gsap="reveal">
         <div className="telemetry-grid">
           <div className="telemetry-card">
-            <span>实际山折角</span>
-            <strong className="telemetry-amber">{angleBand(mountains)}</strong>
+            <span>{uiText("实际山折角")}</span>
+            <strong className="telemetry-amber">{uiText(angleBand(mountains))}</strong>
           </div>
           <div className="telemetry-card">
-            <span>实际谷折角</span>
-            <strong className="telemetry-cyan">{angleBand(valleys)}</strong>
+            <span>{uiText("实际谷折角")}</span>
+            <strong className="telemetry-cyan">{uiText(angleBand(valleys))}</strong>
           </div>
         </div>
         <div className="shared-list">
-          <h3>共边邻居</h3>
+          <h3>{uiText("共边邻居")}</h3>
           <div>
             {cell.neighbors.map(id => (
               <button type="button" key={id} className="button" onClick={() => onSelect(sheet.cells[id].id)}>
-                {sheet.cells[id].id}
+                {uiText(sheet.cells[id].id)}
               </button>
             ))}
           </div>
@@ -343,13 +344,13 @@ export function SheetUnitControls({ sheet, index, angles, fraction, onFraction, 
       </section>
       <section className="inspector-section preview-fold" data-gsap="reveal">
         <div className="section-title">
-          <h3>整片折展</h3>
+          <h3>{uiText("整片折展")}</h3>
           <output><AnimatedNumber value={Math.round(fraction * 100)} decimals={0} suffix="%" /></output>
         </div>
-        <Slider label="整片折展" value={100 * fraction} range={[0, 100]} onChange={value => onFraction(value / 100)} disabled={!sheet.initialParameter} />
+        <Slider label={uiText("整片折展")} value={100 * fraction} range={[0, 100]} onChange={value => onFraction(value / 100)} disabled={!sheet.initialParameter} />
         <div className="slider-endpoints">
-          <button type="button" className="button subtle" onClick={() => onFraction(0)}><ArrowUp size={13} />展开</button>
-          <button type="button" className="button subtle" onClick={() => onFraction(1)}><ArrowDown size={13} />初始姿态</button>
+          <button type="button" className="button subtle" onClick={() => onFraction(0)}><ArrowUp size={13} />{uiText("展开")}</button>
+          <button type="button" className="button subtle" onClick={() => onFraction(1)}><ArrowDown size={13} />{uiText("初始姿态")}</button>
         </div>
       </section>
     </>
@@ -360,11 +361,11 @@ export function SheetTravel({ value, max, onPress }: { value: number; max: numbe
   return (
     <div className="travel" data-gsap="reveal">
       <div className="section-title">
-        <h3>压板位移</h3>
+        <h3>{uiText("压板位移")}</h3>
         <output data-testid="compression"><AnimatedNumber value={value} decimals={2} suffix=" mm" /></output>
       </div>
       <Slider
-        label="压板位移"
+        label={uiText("压板位移")}
         valueText={millimetres(value)}
         value={max > 0 ? value / max * 1000 : 0}
         range={[0, 1000]}
@@ -372,10 +373,10 @@ export function SheetTravel({ value, max, onPress }: { value: number; max: numbe
         disabled={max <= 0}
         onChange={fraction => onPress(fraction / 1000 * max)}
       />
-      <div className="travel-range"><span>0.00 mm</span><span>{millimetres(max)}</span></div>
+      <div className="travel-range"><span>0.00 mm</span><span>{uiText(millimetres(max))}</span></div>
       <div className="travel-buttons">
-        <button type="button" className="button" onClick={() => onPress(0)} disabled={value === 0}><RotateCcw size={13} />释放</button>
-        <button type="button" className="button primary" onClick={() => onPress(COMPARISON_TRAVEL)} disabled={max < COMPARISON_TRAVEL}><ArrowDown size={13} />下压 4 mm</button>
+        <button type="button" className="button" onClick={() => onPress(0)} disabled={value === 0}><RotateCcw size={13} />{uiText("释放")}</button>
+        <button type="button" className="button primary" onClick={() => onPress(COMPARISON_TRAVEL)} disabled={max < COMPARISON_TRAVEL}><ArrowDown size={13} />{uiText("下压 4 mm")}</button>
       </div>
     </div>
   );
@@ -394,40 +395,40 @@ export function SheetPressControls({ value, max, height, expansion, crossing, ou
   return (
     <>
       <div className="inspector-head" data-gsap="reveal">
-        <h2>压缩模拟</h2>
+        <h2>{uiText("压缩模拟")}</h2>
         <span className={"status-badge " + (outside ? "status-badge--danger" : "status-badge--ok")}>
-          {outside ? "已越界" : "轮廓内"}
+          {uiText(outside ? "已越界" : "轮廓内")}
         </span>
       </div>
       <SheetTravel value={value} max={max} onPress={onPress} />
       <section className="inspector-section" data-gsap="reveal">
         <div className="section-title">
-          <h3>当前几何</h3>
-          <span className="fine technical">刚性折面</span>
+          <h3>{uiText("当前几何")}</h3>
+          <span className="fine technical">{uiText("刚性折面")}</span>
         </div>
         <div className="telemetry-grid">
           <div className="telemetry-card">
-            <span>芯层高度</span>
+            <span>{uiText("芯层高度")}</span>
             <strong><AnimatedNumber value={height} decimals={2} suffix=" mm" /></strong>
           </div>
           <div className="telemetry-card">
-            <span>横向展开量</span>
+            <span>{uiText("横向展开量")}</span>
             <strong className="telemetry-cyan"><AnimatedNumber value={Math.max(0, expansion)} decimals={2} prefix="+" suffix=" mm" /></strong>
           </div>
           <div className="telemetry-card telemetry-card--wide">
-            <span>首次越过外底</span>
+            <span>{uiText("首次越过外底")}</span>
             <strong data-testid="crossing" className={crossing !== null ? "telemetry-amber" : ""}>
-              {crossing === null ? "行程内未越界" : <AnimatedNumber value={crossing} decimals={2} suffix=" mm" />}
+              {uiText(crossing === null ? "行程内未越界" : <AnimatedNumber value={crossing} decimals={2} suffix=" mm" />)}
             </strong>
           </div>
         </div>
       </section>
       <section className="inspector-section" data-gsap="reveal">
         <div className={outside ? "contact-note" : "model-note"} role="status">
-          <strong>{outside ? "芯层已越过外底" : "芯层可在底面滑移"}</strong>
-          <span>{outside ? "视窗内红线标记越过外底的芯层边界。" : "横向展开使芯层靠近外底边界，可在俯视下查看首次越界位置。"}</span>
+          <strong>{uiText(outside ? "芯层已越过外底" : "芯层可在底面滑移")}</strong>
+          <span>{uiText(outside ? "视窗内红线标记越过外底的芯层边界。" : "横向展开使芯层靠近外底边界，可在俯视下查看首次越界位置。")}</span>
           {crossing !== null && (
-            <button type="button" className="button subtle" onClick={onLocate}><LocateFixed size={13} />查看首次越界</button>
+            <button type="button" className="button subtle" onClick={onLocate}><LocateFixed size={13} />{uiText("查看首次越界")}</button>
           )}
         </div>
       </section>
@@ -457,36 +458,36 @@ export function SheetCompareControls({ rows, value, max, height, snapshot, onPre
   return (
     <>
       <div className="inspector-head" data-gsap="reveal">
-        <h2>方案对比</h2>
-        <span className="inspector-meta technical">下压 4 mm</span>
+        <h2>{uiText("方案对比")}</h2>
+        <span className="inspector-meta technical">{uiText("下压 4 mm")}</span>
       </div>
       <SheetTravel value={value} max={max} onPress={onPress} />
       <section className="inspector-section" data-gsap="reveal">
         <div className="section-title">
-          <h3>标准模板</h3>
-          <span className="fine">前 / 中 / 后掌</span>
+          <h3>{uiText("标准模板")}</h3>
+          <span className="fine">{uiText("前 / 中 / 后掌")}</span>
         </div>
         <table className="compare-table v2-comparison">
           <thead>
             <tr>
-              <th scope="col">模板</th>
-              <th scope="col">高度</th>
-              <th scope="col">展开</th>
-              <th scope="col">首越界</th>
+              <th scope="col">{uiText("模板")}</th>
+              <th scope="col">{uiText("高度")}</th>
+              <th scope="col">{uiText("展开")}</th>
+              <th scope="col">{uiText("首越界")}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map(row => (
               <tr key={row.id}>
                 <th scope="row">
-                  <button type="button" onClick={() => onPreset(row.id)} className="table-link" aria-label={"应用 " + row.label}>
-                    {row.label}
+                  <button type="button" onClick={() => onPreset(row.id)} className="table-link" aria-label={uiText("应用 " + row.label)}>
+                    {uiText(row.label)}
                   </button>
-                  <small>{REGIONS.map(zone => row.counts[zone]).join("/")}</small>
+                  <small>{uiText(REGIONS.map(zone => row.counts[zone]).join("/"))}</small>
                 </th>
-                <td>{mm(row.height)}</td>
-                <td>+{mm(row.expansion)}</td>
-                <td>{row.crossing === null ? "—" : mm(row.crossing)}</td>
+                <td>{uiText(mm(row.height))}</td>
+                <td>+{uiText(mm(row.expansion))}</td>
+                <td>{uiText(row.crossing === null ? "—" : mm(row.crossing))}</td>
               </tr>
             ))}
           </tbody>
@@ -494,22 +495,22 @@ export function SheetCompareControls({ rows, value, max, height, snapshot, onPre
       </section>
       <section className="inspector-section" data-gsap="reveal">
         <div className="section-title">
-          <h3>自存基准</h3>
-          {snapshot && <span className="fine technical">位移 {mm(value)} mm</span>}
+          <h3>{uiText("自存基准")}</h3>
+          {snapshot && <span className="fine technical">{uiText("位移")} {uiText(mm(value))} mm</span>}
         </div>
         {snapshot && (
           <table className="compare-table compare-table--compact">
             <thead>
-              <tr><th scope="col">指标</th><th scope="col">基准</th><th scope="col">当前</th></tr>
+              <tr><th scope="col">{uiText("指标")}</th><th scope="col">{uiText("基准")}</th><th scope="col">{uiText("当前")}</th></tr>
             </thead>
             <tbody>
-              <tr><th scope="row">高度</th><td>{mm(snapshot.height)}</td><td>{mm(height)}</td></tr>
-              <tr><th scope="row">横向展开</th><td>+{mm(snapshot.expansion)}</td><td>+{mm(snapshot.currentExpansion)}</td></tr>
+              <tr><th scope="row">{uiText("高度")}</th><td>{uiText(mm(snapshot.height))}</td><td>{uiText(mm(height))}</td></tr>
+              <tr><th scope="row">{uiText("横向展开")}</th><td>+{uiText(mm(snapshot.expansion))}</td><td>+{uiText(mm(snapshot.currentExpansion))}</td></tr>
             </tbody>
           </table>
         )}
         <button type="button" className="button full-width" onClick={onBaseline}>
-          <RotateCcw size={13} />{snapshot ? "更新基准方案" : "保存当前方案为基准"}
+          <RotateCcw size={13} />{uiText(snapshot ? "更新基准方案" : "保存当前方案为基准")}
         </button>
       </section>
     </>

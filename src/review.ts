@@ -1,3 +1,4 @@
+import {displayLabel, type Language} from "./i18n.ts";
 import {
   applyPalettePreset,
   cmfMaterialsCsv,
@@ -130,9 +131,10 @@ export function geometryTitle(p: CmfProject) {
           ? "实验中底 · " + m.source.variant
           : m.revision;
 }
-export function reviewCsv(p: CmfProject, b: Book) {
+export function reviewCsv(p: CmfProject, b: Book, language:Language = "zh") {
   const exp = activeExperiment(p, b);
   return cmfMaterialsCsv(p, {
+    language,
     headers: [
       "来源",
       "工况",
@@ -161,7 +163,7 @@ export function reviewCsv(p: CmfProject, b: Book) {
         r.outcome,
         r.next,
         r.notes,
-        criteria.map((name, i) => name + " " + (r.scores[i] ?? "待验证") + " " + r.evidence[i]).join(" / "),
+        criteria.map((name, i) => displayLabel(name, language) + " " + (r.scores[i] ?? displayLabel("待验证", language)) + " " + r.evidence[i]).join(" / "),
         r.trials?.slow ?? "",
         r.trials?.fast ?? "",
         a.recheck ? "待复核" : a.sampleId ? "已关联样板" : "虚拟预览",
@@ -253,8 +255,8 @@ export function reviseBook(book: Book, prev: CmfProject, next: CmfProject): Book
     if (
       !old ||
       a === b ||
-      JSON.stringify([a.assignments, a.patternRecipe, a.bridge]) ===
-        JSON.stringify([b.assignments, b.patternRecipe, b.bridge])
+      JSON.stringify([a.assignments, a.patternRecipe, a.bridge, a.foldColors, a.detailEdition]) ===
+        JSON.stringify([b.assignments, b.patternRecipe, b.bridge, b.foldColors, b.detailEdition])
     )
       continue;
     drafts[key] = {

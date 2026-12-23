@@ -1,3 +1,5 @@
+import {designName} from "./cmfProject.ts";
+import { uiText } from "../i18n.ts";
 import { useState } from "react";
 import { Plus, PanelLeftClose, Check, Eye } from "lucide-react";
 import { templates, template, freeze, seriesOf, tasks, sampleState, blankTask, plan } from "../portfolio.ts";
@@ -69,14 +71,14 @@ export function DesignRail({ flow, project, change, collapse }: Props & { collap
   }
 
   return (
-    <aside className="rail6 cmf-rail" aria-label="设计方案栏">
+    <aside className="rail6 cmf-rail" aria-label={uiText("设计方案栏")}>
       <div className="cmf-rail-head">
-        <h3>设计方案</h3>
+        <h3>{uiText("设计方案")}</h3>
         <button
           type="button"
           className="cmf-rail-collapse"
-          aria-label="收起方案栏"
-          title="收起方案栏"
+          aria-label={uiText("收起方案栏")}
+          title={uiText("收起方案栏")}
           onClick={collapse}
         >
           <PanelLeftClose size={15} aria-hidden="true" />
@@ -86,13 +88,13 @@ export function DesignRail({ flow, project, change, collapse }: Props & { collap
       <input
         className="cmf-rail-input"
         maxLength={40}
-        aria-label="工作方案名称"
-        placeholder="输入方案名称"
-        value={r.name}
+        aria-label={uiText("工作方案名称")}
+        placeholder={uiText("输入方案名称")}
+        value={designName(r.name)}
         onChange={(e) => change({ ...r, name: e.target.value }, "title")}
       />
 
-      <div className="cmf-version-list" role="group" aria-label="系列版本">
+      <div className="cmf-version-list" role="group" aria-label={uiText("系列版本")}>
         {latest.map((c) => {
           const isCurrent = seriesOf(c) === (r.series ?? "slot-" + flow.variant);
           const isPrimary = p.primary === c.id;
@@ -108,7 +110,7 @@ export function DesignRail({ flow, project, change, collapse }: Props & { collap
             >
               <span className="cmf-version-card-head">
                 <span className="cmf-version-card-name">{versionName(c)}</span>
-                {isPrimary && <span className="cmf-version-primary">主推</span>}
+                {isPrimary && <span className="cmf-version-primary">{uiText("主推")}</span>}
               </span>
               <Swatches recipe={c.recipe} />
             </SpotlightCard>
@@ -119,16 +121,16 @@ export function DesignRail({ flow, project, change, collapse }: Props & { collap
       <div className="cmf-rail-actions">
         <MagneticButton variant="outline" className="outline6 cmf-rail-btn" maxOffset={3} onClick={create}>
           <Plus size={13} aria-hidden="true" />
-          <span>新建</span>
+          <span>{uiText("新建")}</span>
         </MagneticButton>
         <MagneticButton variant="primary" className="cta6 cmf-rail-btn" maxOffset={3} onClick={() => flow.pin()}>
-          <span>保存版本</span>
+          <span>{uiText("保存版本")}</span>
         </MagneticButton>
       </div>
 
       <details className="cmf-rail-details">
         <summary>
-          <span>历史版本</span>
+          <span>{uiText("历史版本")}</span>
           <span className="cmf-rail-count technical">{vs.length}</span>
         </summary>
         <div className="cmf-rail-details-body">
@@ -141,7 +143,7 @@ export function DesignRail({ flow, project, change, collapse }: Props & { collap
             >
               <span className="cmf-version-card-head">
                 <span className="cmf-version-card-name">{versionName(c)}</span>
-                {c.id === p.primary && <span className="cmf-version-primary">主推</span>}
+                {c.id === p.primary && <span className="cmf-version-primary">{uiText("主推")}</span>}
               </span>
               <Swatches recipe={c.recipe} />
             </GlareSwatch>
@@ -152,7 +154,7 @@ export function DesignRail({ flow, project, change, collapse }: Props & { collap
       {shoeFold(m) && !templates.every((_, i) => latest.some((v) => v.recipe.series === "template-" + i)) && (
         <details className="cmf-rail-details">
           <summary>
-            <span>通勤设计模板</span>
+            <span>{uiText("通勤设计模板")}</span>
           </summary>
           <div className="cmf-rail-details-body cmf-template-list">
             {templates.map((name, i) => (
@@ -166,7 +168,7 @@ export function DesignRail({ flow, project, change, collapse }: Props & { collap
                   flow.patch({ shield: false });
                 }}
               >
-                {name}
+                {uiText(name)}
               </button>
             ))}
           </div>
@@ -174,22 +176,22 @@ export function DesignRail({ flow, project, change, collapse }: Props & { collap
       )}
 
       <div className="cmf-rail-section">
-        <h3 className="cmf-rail-section-title">联动配色</h3>
+        <h3 className="cmf-rail-section-title">{uiText("联动配色")}</h3>
         <select
           className="cmf-rail-select"
-          aria-label="配色范围"
+          aria-label={uiText("配色范围")}
           value={pool}
           onChange={(e) => setPool(e.target.value)}
         >
-          <option value="custom">当前分区与多选</option>
-          <option value="main">主色 · 鞋面</option>
-          <option value="secondary">辅色 · 中底</option>
-          <option value="accent">强调色 · 桥与鞋带</option>
+          <option value="custom">{uiText("当前分区与多选")}</option>
+          <option value="main">{uiText("主色 · 鞋面")}</option>
+          <option value="secondary">{uiText("辅色 · 中底")}</option>
+          <option value="accent">{uiText("强调色 · 桥与鞋带")}</option>
         </select>
 
         <details className="cmf-rail-details cmf-rail-details--compact">
           <summary>
-            <span>影响 {group.length} 个分区</span>
+            <span>{uiText("影响")} {group.length} {uiText("个分区")}</span>
           </summary>
           <div className="cmf-rail-checks">
             {m.regions.map((f) => (
@@ -202,7 +204,7 @@ export function DesignRail({ flow, project, change, collapse }: Props & { collap
                     choose(e.target.checked ? [...selected, f.id] : selected.filter((x) => x !== f.id))
                   }
                 />
-                <span>{f.label}</span>
+                <span>{uiText(f.label)}</span>
               </label>
             ))}
           </div>
@@ -210,43 +212,43 @@ export function DesignRail({ flow, project, change, collapse }: Props & { collap
 
         <label className="cmf-bulk-color" data-disabled={!group.length ? "true" : undefined}>
           <span className="cmf-bulk-swatch" style={{ background: activeGroupColor }} aria-hidden="true" />
-          <span className="cmf-bulk-hex technical">{activeGroupColor.toUpperCase()}</span>
-          <span className="cmf-bulk-caption">批量着色</span>
+          <span className="cmf-bulk-hex technical">{uiText(activeGroupColor.toUpperCase())}</span>
+          <span className="cmf-bulk-caption">{uiText("批量着色")}</span>
           <input
             type="color"
             className="cmf-bulk-native"
             disabled={!group.length}
             value={activeGroupColor}
-            aria-label="批量着色"
+            aria-label={uiText("批量着色")}
             onChange={(e) => tint(e.target.value)}
           />
         </label>
 
-        <div className="region-swatches cmf-region-swatches" role="group" aria-label="快速取色">
+        <div className="region-swatches cmf-region-swatches" role="group" aria-label={uiText("快速取色")}>
           {m.regions.map((f) => (
             <button
               type="button"
               key={f.id}
               style={{ background: r.assignments[f.id].color }}
-              title={"取色 · " + f.label}
-              aria-label={"取色 · " + f.label}
+              title={uiText("取色 · " + f.label)}
+              aria-label={uiText("取色 · " + f.label)}
               onClick={() => tint(r.assignments[f.id].color)}
             />
           ))}
         </div>
 
-        <div className="cmf-harmony-grid" role="group" aria-label="配色协调快捷动作">
+        <div className="cmf-harmony-grid" role="group" aria-label={uiText("配色协调快捷动作")}>
           <button type="button" className="cmf-harmony-btn" onClick={() => tint(source)}>
-            取鞋面色
+            {uiText("取鞋面色")}
           </button>
           <button type="button" className="cmf-harmony-btn" onClick={() => tint(source, 0.66)}>
-            低对比
+            {uiText("低对比")}
           </button>
           <button type="button" className="cmf-harmony-btn" onClick={() => tint(source, 0.78, ids)}>
-            同色系
+            {uiText("同色系")}
           </button>
           <button type="button" className="cmf-harmony-btn" onClick={() => tint("#b99b62", 1, roles.accent)}>
-            局部强调
+            {uiText("局部强调")}
           </button>
         </div>
       </div>
@@ -266,13 +268,13 @@ export function RangeHint({ project, flow, preview }: Omit<Props, "change"> & { 
   const scope = rangeLabel(m, flow.region);
   return (
     <div className="range-hint6 cmf-range-banner">
-      <ShinyBadge className="cmf-range-badge">{focusName}</ShinyBadge>
-      <span className="cmf-range-scope" title={`着色 · ${scope}`}>
-        着色 · {scope}
+      <ShinyBadge className="cmf-range-badge">{uiText(focusName)}</ShinyBadge>
+      <span className="cmf-range-scope" title={uiText(`着色 · ${scope}`)}>
+        {uiText("着色 ·")} {uiText(scope)}
       </span>
-      <button type="button" className="cmf-range-preview" onClick={preview} title="在 3D 视口高亮着色范围">
+      <button type="button" className="cmf-range-preview" onClick={preview} title={uiText("在 3D 视口高亮着色范围")}>
         <Eye size={11} aria-hidden="true" />
-        <span>预览范围</span>
+        <span>{uiText("预览范围")}</span>
       </button>
     </div>
   );
@@ -280,19 +282,19 @@ export function RangeHint({ project, flow, preview }: Omit<Props, "change"> & { 
 
 export function Samples({ a, edit }: { a: CmfAssignment; edit: (change: Partial<CmfAssignment>) => void }) {
   return (
-    <div className="samples6 cmf-samples" role="group" aria-label="材质表面样板">
+    <div className="samples6 cmf-samples" role="group" aria-label={uiText("材质表面样板")}>
       {(a.knit ? KNIT_PRESETS : (["foam", "weave", "rubber", "film"] as const)).map((k) => (
         <GlareSwatch
           key={k}
           active={a.material === k}
           className="cmf-sample-chip"
           data-mat={k}
-          title={MATERIALS[k].label}
+          title={uiText(MATERIALS[k].label)}
           aria-pressed={a.material === k}
           onClick={() => edit({ material: k, repeatMm: MATERIALS[k].repeatMm })}
         >
           <i style={{ backgroundColor: a.color }} aria-hidden="true" />
-          <span>{MATERIALS[k].label}</span>
+          <span>{uiText(MATERIALS[k].label)}</span>
         </GlareSwatch>
       ))}
     </div>
@@ -320,16 +322,16 @@ export function Tasks({
     <div className="tasks6 cmf-tasks">
       <div className="cmf-tasks-card">
         <div className="cmf-tasks-head">
-          <h3>工艺与打样</h3>
-          <strong className={"cmf-tasks-state " + (a.recheck ? "warn6" : "")}>{sampleState(a)}</strong>
+          <h3>{uiText("工艺与打样")}</h3>
+          <strong className={"cmf-tasks-state " + (a.recheck ? "warn6" : "")}>{uiText(sampleState(a))}</strong>
         </div>
         <p className="cmf-tasks-note">
-          {fold ? strategies[fold].risk : "实验装配需独立打样。"} 弯折区的印刷与覆膜需要样件确认。
+          {uiText(fold ? strategies[fold].risk : "实验装配需独立打样。")} {uiText("弯折区的印刷与覆膜需要样件确认。")}
         </p>
 
         <div className="cmf-grid-2">
           <label className="cmf-field">
-            <span className="cmf-field-label">材料编号</span>
+            <span className="cmf-field-label">{uiText("材料编号")}</span>
             <input
               maxLength={80}
               value={a.materialCode}
@@ -337,7 +339,7 @@ export function Tasks({
             />
           </label>
           <label className="cmf-field">
-            <span className="cmf-field-label">实物样号</span>
+            <span className="cmf-field-label">{uiText("实物样号")}</span>
             <input
               maxLength={80}
               value={a.sampleId}
@@ -347,7 +349,7 @@ export function Tasks({
         </div>
 
         <label className="cmf-field">
-          <span className="cmf-field-label">工艺备注</span>
+          <span className="cmf-field-label">{uiText("工艺备注")}</span>
           <input maxLength={120} value={a.process} onChange={(e) => edit({ process: e.target.value })} />
         </label>
 
@@ -360,14 +362,14 @@ export function Tasks({
             onClick={() => edit({ recheck: false })}
           >
             <Check size={13} aria-hidden="true" />
-            <span>复核并关联样板</span>
+            <span>{uiText("复核并关联样板")}</span>
           </MagneticButton>
         )}
       </div>
 
       <div className="cmf-tasks-list-card">
         <div className="cmf-tasks-head">
-          <h4>打样清单</h4>
+          <h4>{uiText("打样清单")}</h4>
           <span className="technical cmf-tasks-ratio">
             {items.filter((t) => t.status === "已验证").length} / {items.length}
           </span>
@@ -377,20 +379,20 @@ export function Tasks({
           {items.map((t) => (
             <details key={t.label} className="cmf-task-item">
               <summary>
-                <span className="cmf-task-label">{t.label}</span>
+                <span className="cmf-task-label">{uiText(t.label)}</span>
                 <span
                   className={
                     "cmf-task-status " +
                     (t.status === "需修改" ? "red6" : t.status === "待确认" ? "warn6" : "ok6")
                   }
                 >
-                  {t.status}
+                  {uiText(t.status)}
                 </span>
               </summary>
               <div className="cmf-task-fields">
                 {(["owner", "sample", "date", "record"] as const).map((k, i) => (
                   <label key={k} className="cmf-field">
-                    <span className="cmf-field-label">{["负责人", "样号", "日期", "验证记录"][i]}</span>
+                    <span className="cmf-field-label">{uiText(["负责人", "样号", "日期", "验证记录"][i])}</span>
                     <input
                       type={k === "date" ? "date" : "text"}
                       maxLength={i === 3 ? 1000 : 80}
@@ -400,19 +402,19 @@ export function Tasks({
                   </label>
                 ))}
                 <label className="cmf-field">
-                  <span className="cmf-field-label">验证状态</span>
+                  <span className="cmf-field-label">{uiText("验证状态")}</span>
                   <select
                     value={t.status}
                     onChange={(e) => revise(t.label, { status: e.target.value as TrialTask["status"] })}
                   >
                     {taskStates.map((v) => (
-                      <option key={v} disabled={v === "已验证" && !t.record.trim()}>
-                        {v}
+                      <option key={v} value={v} disabled={v === "已验证" && !t.record.trim()}>
+                        {uiText(v)}
                       </option>
                     ))}
                   </select>
                 </label>
-                {!t.record.trim() && <p className="cmf-task-hint">填写验证记录后方可标为已验证。</p>}
+                {!t.record.trim() && <p className="cmf-task-hint">{uiText("填写验证记录后方可标为已验证。")}</p>}
               </div>
             </details>
           ))}

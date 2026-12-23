@@ -1,3 +1,4 @@
+import { uiText } from "./i18n.ts";
 import { useMemo, useRef, useState } from "react";
 import {
   REGION_NAME, cellHeight, clamp, maxFold,
@@ -152,18 +153,18 @@ export function LegacyWorkbench({ initial, bindings, onUpgrade, onSolid }: {
         { format:"obj", label:"整底模型 OBJ", run:()=>exportFile("obj") },
       ]}
     >
-        <Viewport frame={frame} title={mode === "unit" ? "单元模型" : "整底模型"}
+        <Viewport frame={frame} title={uiText(mode === "unit" ? "单元模型" : "整底模型")}
           subtitle={mode === "unit" ? REGION_NAME[region] + " · " + (selected?.id ?? "参数样件")
             : "概念右脚 · " + design.sole.length + " × " + design.sole.width + " mm"}
           view={view} onView={setView} onPick={pickModule} onInspect={() => changeMode("unit")} stats={stats}
           pressLabel={hasPress && layout.cells.length ? "压板下移 " + millimetres(travel) : undefined}/>
-        <aside ref={inspectorRef} className="inspector legacy-inspector" aria-label="参数与结果">
+        <aside ref={inspectorRef} className="inspector legacy-inspector" aria-label={uiText("参数与结果")}>
           <div className="inspector-body">
             <div className="legacy-banner" data-gsap="reveal">
-              <span>已打开第 1 版方案</span>
+              <span>{uiText("已打开第 1 版方案")}</span>
               <div className="legacy-banner-actions">
-                <button type="button" className="button" onClick={()=>onUpgrade(design.sole)}>使用共边模板</button>
-                <button type="button" className="button primary" onClick={()=>onSolid(design.sole)}>转为块状实体</button>
+                <button type="button" className="button" onClick={()=>onUpgrade(design.sole)}>{uiText("使用共边模板")}</button>
+                <button type="button" className="button primary" onClick={()=>onSolid(design.sole)}>{uiText("转为块状实体")}</button>
               </div>
             </div>
             {mode === "layout" && <>

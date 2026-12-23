@@ -1,3 +1,4 @@
+import { uiText, getLanguage } from "../i18n.ts";
 import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
   ArrowRight,
@@ -16,6 +17,7 @@ import { WorkbenchShell, ThemeButton, type WorkbenchBindings, type Flow } from "
 import { FOLD_ENTRIES, WIDE_WATERBOMB, type FoldEntry } from "../cmf/cmfCatalog.ts";
 import {
   CMF_VIEWS,
+  designName,
   CMF_PALETTE_PRESETS,
   applyPalettePreset,
   type CmfAsset,
@@ -132,7 +134,7 @@ function FoldSketch({
 
   const sketchProps = (id: string) => ({
     "aria-label":
-      FOLD_TELEMETRY[trace.fold].interactiveFeatures.find((f) => f.sketchIds.includes(id))?.label ?? id,
+      uiText(FOLD_TELEMETRY[trace.fold].interactiveFeatures.find((f) => f.sketchIds.includes(id))?.label ?? id),
     "data-sketch": id,
     "data-highlighted": activeSketchSet.has(id) ? "true" : "false",
     "data-dimmed": hasSelection && !activeSketchSet.has(id) ? "true" : "false",
@@ -155,7 +157,7 @@ function FoldSketch({
       viewBox="0 0 360 144"
       preserveAspectRatio="xMidYMid meet"
       className="journey-crease"
-      aria-label="折纸折痕母型交互草图"
+      aria-label={uiText("折纸折痕母型交互草图")}
     >
       {trace.fold === "waterbomb" && (
         <>
@@ -260,7 +262,7 @@ function Footprint({ trace }: { trace: GhTrace }) {
       preserveAspectRatio="xMidYMid meet"
       className="journey-footprint-svg"
       role="img"
-      aria-label="鞋底俯视定位，外侧在下，鞋头向右"
+      aria-label={uiText("鞋底俯视定位，外侧在下，鞋头向右")}
     >
       <defs>
         <clipPath id={clip}>
@@ -277,13 +279,13 @@ function Footprint({ trace }: { trace: GhTrace }) {
         <g
           className="journey-probe-callout"
           role="img"
-          aria-label={`腰窗净高 ${trace.measurement.clearanceMm.toFixed(3)} 毫米`}
+          aria-label={uiText(`腰窗净高 ${trace.measurement.clearanceMm.toFixed(3)} 毫米`)}
         >
           <path d={`M${trace.measurement.xMm} ${-trace.measurement.yMm} l12 -21 h9`} />
           <circle cx={trace.measurement.xMm} cy={-trace.measurement.yMm} r="3.4" className="sketch-pin" />
           <rect x={trace.measurement.xMm + 20} y="-11" width="80" height="16" rx="2" />
           <text x={trace.measurement.xMm + 25} y="0">
-            腰窗 {trace.measurement.clearanceMm.toFixed(3)} mm
+            {uiText("腰窗")} {uiText(trace.measurement.clearanceMm.toFixed(3))} mm
           </text>
         </g>
       )}
@@ -350,14 +352,14 @@ function SectionPlot({
         <div className="journey-minihead">
           <span>GH SECTION · Y = −20 MM</span>
           <span className="technical">
-            X {x0.toFixed(1)}–{x1.toFixed(1)} mm
+            X {uiText(x0.toFixed(1))}–{uiText(x1.toFixed(1))} mm
           </span>
         </div>
         <svg
           viewBox={`${x0 - 9} -50 ${x1 - x0 + 18} 54`}
           className="journey-section-svg"
           role="img"
-          aria-label="追踪部位在 Y 负二十毫米的 GH 实际剖面"
+          aria-label={uiText("追踪部位在 Y 负二十毫米的 GH 实际剖面")}
         >
           <defs>
             <clipPath id={clip}>
@@ -381,7 +383,7 @@ function SectionPlot({
   return (
     <div className="journey-section journey-window-section">
       <div className="journey-minihead">
-        <span>GH 几何 · 腰窗净高</span>
+        <span>{uiText("GH 几何 · 腰窗净高")}</span>
         <span className="technical">
           X {probe.xMm} / Y {probe.yMm} mm
         </span>
@@ -391,7 +393,7 @@ function SectionPlot({
           viewBox={`${from} ${cropTop} ${cropWidth} ${cropHeight}`}
           className="journey-section-svg"
           role="img"
-          aria-label={`同一测点，基准净高 ${baseline.measurement!.clearanceMm.toFixed(3)} 毫米，放宽净高 ${wide.measurement!.clearanceMm.toFixed(3)} 毫米`}
+          aria-label={uiText(`同一测点，基准净高 ${baseline.measurement!.clearanceMm.toFixed(3)} 毫米，放宽净高 ${wide.measurement!.clearanceMm.toFixed(3)} 毫米`)}
         >
           <defs>
             <clipPath id={clip}>
@@ -419,9 +421,9 @@ function SectionPlot({
             const current = caseTrace.sha256 === trace.sha256;
             return (
               <div key={caseTrace.sha256} className="journey-reading" data-current={current}>
-                <small>{OPENINGS[index].short}</small>
+                <small>{uiText(OPENINGS[index].short)}</small>
                 <strong className="technical">
-                  {caseTrace.measurement!.clearanceMm.toFixed(3)}
+                  {uiText(caseTrace.measurement!.clearanceMm.toFixed(3))}
                   <span>mm</span>
                 </strong>
               </div>
@@ -465,37 +467,37 @@ function Decisions({
   const recipe = project.variants[variant];
   return (
     <>
-      <BlurText as="h2" text="方案决策" />
+      <BlurText as="h2" text={uiText("方案决策")} />
       <p>
-        {geometryTitle(project)} · {variant} / {recipe.name}
+        {uiText(geometryTitle(project))} · {uiText(variant)} / {designName(recipe.name)}
       </p>
       <details>
-        <summary>通勤设计目标与证据来源</summary>
-        <p>低调质感 · 折纸辨识 · 易清洁。72 人访谈提示腰窗与折槽需实样检查。</p>
+        <summary>{uiText("通勤设计目标与证据来源")}</summary>
+        <p>{uiText("低调质感 · 折纸辨识 · 易清洁。72 人访谈提示腰窗与折槽需实样检查。")}</p>
         <p>
-          {project.asset.manifest.revision} · {project.asset.manifest.sha256}
+          {uiText(project.asset.manifest.revision)} · {uiText(project.asset.manifest.sha256)}
         </p>
-        <p>{r.shield ? "覆膜候选 · 防尘耐久待验证" : "未启用覆膜候选"}</p>
+        <p>{uiText(r.shield ? "覆膜候选 · 防尘耐久待验证" : "未启用覆膜候选")}</p>
         {trace && (
           <>
-            <p>{hypotheses[trace.fold][1]}</p>
+            <p>{uiText(hypotheses[trace.fold][1])}</p>
             <p>
-              {trace.measurement
+              {uiText(trace.measurement
                 ? "腰窗净高 " + trace.measurement.clearanceMm.toFixed(3) + " mm · GH 剖面"
-                : FOLD_TELEMETRY[trace.fold].primaryLever.note}
+                : FOLD_TELEMETRY[trace.fold].primaryLever.note)}
             </p>
-            <p>实样待验证 · {hypotheses[trace.fold][2]}</p>
+            <p>{uiText("实样待验证 ·")} {uiText(hypotheses[trace.fold][2])}</p>
           </>
         )}
         {experiment && (
           <>
             <p>
-              几何下压 {experiment.travel.toFixed(2)} mm · {experiment.load}
+              {uiText("几何下压")} {uiText(experiment.travel.toFixed(2))} mm · {uiText(experiment.load)}
             </p>
-            <p>代理估算 · {experiment.atssl?.materialId ?? "未计算"}</p>
+            <p>{uiText("代理估算 ·")} {uiText(experiment.atssl?.materialId ?? "未计算")}</p>
             <p>
-              前掌 / 后跟堆叠 {experiment.design.stack.forefoot} / {experiment.design.stack.heel} mm · 每侧{" "}
-              {experiment.design.perSide} 块
+              {uiText("前掌 / 后跟堆叠")} {experiment.design.stack.forefoot} / {experiment.design.stack.heel} {uiText("mm · 每侧")}{" "}
+              {experiment.design.perSide} {uiText("块")}
             </p>
           </>
         )}
@@ -510,7 +512,7 @@ function Decisions({
         activeId={String(panel)}
         onSelect={(id) => setPanel(Number(id))}
         variant="pill"
-        ariaLabel="决策面板切换"
+        ariaLabel={uiText("决策面板切换")}
       />
       {panel === 0 && (
         <>
@@ -523,24 +525,24 @@ function Decisions({
             ] as const
           ).map(([k, label]) => (
             <label className="field" key={k}>
-              {label}
+              {uiText(label)}
               <textarea rows={2} value={r[k]} onChange={(e) => patch({ [k]: e.target.value })} />
             </label>
           ))}
           <label className="field">
-            评审结论
+            {uiText("评审结论")}
             <select value={r.outcome} onChange={(e) => patch({ outcome: e.target.value })}>
               {decisions.map((d) => (
-                <option key={d}>{d}</option>
+                <option key={d} value={d}>{uiText(d)}</option>
               ))}
             </select>
           </label>
           <details>
-            <summary>材料与实物样号</summary>
+            <summary>{uiText("材料与实物样号")}</summary>
             {project.asset.manifest.regions.map((a) => (
               <p key={a.id}>
-                {a.label} · {recipe.assignments[a.id].materialCode || "待选材"} /{" "}
-                {recipe.assignments[a.id].sampleId || "未制样"}
+                {uiText(a.label)} · {recipe.assignments[a.id].materialCode || uiText("待选材")} /{" "}
+                {recipe.assignments[a.id].sampleId || uiText("未制样")}
               </p>
             ))}
           </details>
@@ -548,16 +550,16 @@ function Decisions({
       )}
       {panel === 1 && (
         <>
-          <p>填写样号、日期、实样记录或评审依据后手动评分。清洁、轻跑项目需对应实测。不同速度单独记录。</p>
+          <p>{uiText("填写样号、日期、实样记录或评审依据后手动评分。清洁、轻跑项目需对应实测。不同速度单独记录。")}</p>
           <details>
-            <summary>轻跑实样 · 独立工况</summary>
+            <summary>{uiText("轻跑实样 · 独立工况")}</summary>
             {(["slow", "fast"] as const).map((k, i) => (
               <label key={k} className="field">
-                {i ? "10" : "8"} km/h
+                {uiText(i ? "10" : "8")} km/h
                 <textarea
                   rows={2}
                   value={r.trials?.[k] ?? ""}
-                  placeholder="样号、日期、材料、载荷与实测结果"
+                  placeholder={uiText("样号、日期、材料、载荷与实测结果")}
                   onChange={(e) =>
                     patch({
                       trials: { slow: "", fast: "", ...r.trials, [k]: e.target.value },
@@ -571,17 +573,17 @@ function Decisions({
           {criteria.map((c, i) => (
             <div className="rubric" key={c}>
               <strong>
-                {c} · {weights[i]}%
+                {uiText(c)} · {weights[i]}%
               </strong>
               <select
-                aria-label={c + "评分"}
+                aria-label={uiText(c + "评分")}
                 disabled={!r.evidence[i].trim()}
                 value={r.scores[i] ?? ""}
                 onChange={(e) =>
                   patch({ scores: r.scores.map((s, j) => (i === j ? Number(e.target.value) || null : s)) })
                 }
               >
-                <option value="">待验证</option>
+                <option value="">{uiText("待验证")}</option>
                 {[1, 2, 3, 4, 5].map((v) => (
                   <option key={v} value={v}>
                     {v} / 5
@@ -590,8 +592,8 @@ function Decisions({
               </select>
               <textarea
                 rows={2}
-                aria-label={c + "依据"}
-                placeholder={i === 2 ? "样号、冲洗条件、碎石与污泥残留" : "证据来源、工况、结果"}
+                aria-label={uiText(c + "依据")}
+                placeholder={uiText(i === 2 ? "样号、冲洗条件、碎石与污泥残留" : "证据来源、工况、结果")}
                 value={r.evidence[i]}
                 onChange={(e) => {
                   const v = e.target.value;
@@ -604,33 +606,33 @@ function Decisions({
             </div>
           ))}
           <strong>
-            {score === null ? (
+            {uiText(score === null ? (
               "尚未完成六项验证"
             ) : (
               <>
-                加权总分 <DecryptedMetric value={score} decimals={1} suffix=" / 100" />
+                {uiText("加权总分")} <DecryptedMetric value={score} decimals={1} suffix=" / 100" />
               </>
-            )}
+            ))}
           </strong>
         </>
       )}
       {panel === 2 && (
         <>
-          {!book.candidates.length && <p>收藏当前方案后，可在这里对照评审结果并载入快照。</p>}
+          {!book.candidates.length && <p>{uiText("收藏当前方案后，可在这里对照评审结果并载入快照。")}</p>}
           {book.candidates.map((c) => (
             <SpotlightCard key={c.id} className="candidate">
-              {c.snapshot && (
+              {uiText(c.snapshot && (
                 <img
                   className="candidate-img"
                   src={c.snapshot}
-                  alt={geometryTitle(flow.library[c.sha]) + " · " + c.recipe.name}
+                  alt={uiText(geometryTitle(flow.library[c.sha])) + " · " + designName(c.recipe.name)}
                 />
-              )}
+              ))}
               <b>
-                {geometryTitle(flow.library[c.sha])} · {c.variant}
+                {uiText(geometryTitle(flow.library[c.sha]))} · {uiText(c.variant)}
               </b>
               <p>
-                {c.recipe.name} / {c.id.slice(0, 8)}
+                {designName(c.recipe.name)} / {uiText(c.id.slice(0, 8))}
               </p>
               <div className="swatch-line">
                 {Object.values(c.recipe.assignments).map((a, k) => (
@@ -638,31 +640,31 @@ function Decisions({
                 ))}
               </div>
               <p>
-                {c.review.outcome} · {weighted(c.review) ?? "待验证"}
+                {uiText(c.review.outcome)} · {uiText(weighted(c.review) ?? "待验证")}
                 <br />
                 {c.review.notes} {c.review.next}
               </p>
               <details>
-                <summary>依据与风险</summary>
+                <summary>{uiText("依据与风险")}</summary>
                 <p>
-                  {c.review.reason || "尚未填写理由"} · {c.review.risks || "风险待评估"}
+                  {c.review.reason || uiText("尚未填写理由")} · {c.review.risks || uiText("风险待评估")}
                 </p>
                 {criteria.map((item, i) => (
                   <p key={item}>
-                    {item} · {c.review.scores[i] ?? "待验证"} {c.review.evidence[i]}
+                    {uiText(item)} · {uiText(c.review.scores[i] ?? "待验证")} {c.review.evidence[i]}
                   </p>
                 ))}
                 <small>
-                  {flow.library[c.sha].asset.manifest.revision} · {c.lighting && lightingNames[c.lighting]} ·{" "}
-                  {c.sha.slice(0, 12)}
+                  {uiText(flow.library[c.sha].asset.manifest.revision)} · {uiText(c.lighting && lightingNames[c.lighting])} ·{" "}
+                  {uiText(c.sha.slice(0, 12))}
                 </small>
               </details>
               <div className="candidate-actions">
                 <button type="button" onClick={() => flow.restore(c)}>
-                  载入快照
+                  {uiText("载入快照")}
                 </button>
                 <button type="button" onClick={() => flow.remove(c.id)}>
-                  移除收藏
+                  {uiText("移除收藏")}
                 </button>
               </div>
             </SpotlightCard>
@@ -671,10 +673,10 @@ function Decisions({
       )}
       <div className="decision-actions">
         <MagneticButton variant="primary" className="dark-action" onClick={capture}>
-          <Star size={14} /> 收藏当前版本
+          <Star size={14} /> {uiText("收藏当前版本")}
         </MagneticButton>
         <MagneticButton variant="outline" onClick={editCmf}>
-          继续编辑 CMF
+          {uiText("继续编辑 CMF")}
         </MagneticButton>
       </div>
     </>
@@ -685,18 +687,18 @@ function Survey() {
   const [detail, setDetail] = useState(0);
   return (
     <>
-      <BlurText as="h2" text="全天通勤，兼顾轻跑" />
+      <BlurText as="h2" text={uiText("全天通勤，兼顾轻跑")} />
       <p className="intro">
-        面向日常通勤，如何用克制的色彩与清晰的折面表达科技感，同时兼顾易清洁和轻跑体验？
+        {uiText("面向日常通勤，如何用克制的色彩与清晰的折面表达科技感，同时兼顾易清洁和轻跑体验？")}
       </p>
       <div className="survey-title">
-        <strong>用户需求调研</strong>
-        <span>72 人 · 定性访谈</span>
+        <strong>{uiText("用户需求调研")}</strong>
+        <span>{uiText("72 人 · 定性访谈")}</span>
       </div>
       <div className="survey-rows">
         {survey.map(([label, n], i) => (
           <button key={label} aria-pressed={detail === i} onClick={() => setDetail(i)}>
-            {label}
+            {uiText(label)}
             <b>{n}</b>
             <span>
               <i style={{ width: (n / 30) * 100 + "%" }} />
@@ -704,9 +706,9 @@ function Survey() {
           </button>
         ))}
       </div>
-      <small>按主题统计提及人数 · 可重复提及</small>
-      <p className="takeaway">{survey[detail][2]}</p>
-      <small>来源　12.03 研讨会 / 凯度调研 406–407</small>
+      <small>{uiText("按主题统计提及人数 · 可重复提及")}</small>
+      <p className="takeaway">{uiText(survey[detail][2])}</p>
+      <small>{uiText("来源 12.03 研讨会 / 凯度调研 406–407")}</small>
     </>
   );
 }
@@ -939,7 +941,7 @@ export function JourneyWorkbench({
                 format: "csv",
                 label: "分区用料 CSV",
                 run: () =>
-                  download("SUPER-A-用料.csv", reviewCsv(project, flow.book), "text/csv;charset=utf-8"),
+                  download("SUPER-A-用料.csv", reviewCsv(project, flow.book, getLanguage()), "text/csv;charset=utf-8"),
               },
               { format: "fold", label: "评审记录 JSON", run: exportReport },
             ]
@@ -955,15 +957,15 @@ export function JourneyWorkbench({
         data-night={lighting === "raking" || lighting === "dark-rim"}
       >
         {presenting ? (
-          <header className="slide-title" aria-label="演示标题" aria-live="polite">
+          <header className="slide-title" aria-label={uiText("演示标题")} aria-live="polite">
             <strong>
-              0{chapter + 1}　{chapters[chapter]}
+              0{chapter + 1}　{uiText(chapters[chapter])}
             </strong>
-            <span title={slideText}>{slideText}</span>
+            <span title={uiText(slideText)}>{uiText(slideText)}</span>
             <ThemeButton flow={flow} />
-            <button onClick={flow.exitPresentation} title="退出演示 (Esc)" aria-label="退出演示">
+            <button onClick={flow.exitPresentation} title={uiText("退出演示 (Esc)")} aria-label={uiText("退出演示")}>
               <X size={17} />
-              <span>退出演示</span>
+              <span>{uiText("退出演示")}</span>
             </button>
           </header>
         ) : (
@@ -971,12 +973,12 @@ export function JourneyWorkbench({
             <div className="seg">
               {forms.map((f) => (
                 <button key={f.key} aria-pressed={trace?.fold === f.key} onClick={() => choose(f.asset)}>
-                  {f.label}
+                  {uiText(f.label)}
                 </button>
               ))}
               {flow.labAsset && (
                 <button aria-pressed={!!lab} onClick={() => choose(flow.labAsset!)}>
-                  实验中底
+                  {uiText("实验中底")}
                 </button>
               )}
             </div>
@@ -988,7 +990,7 @@ export function JourneyWorkbench({
                     aria-pressed={a.manifest.sha256 === asset.manifest.sha256}
                     onClick={() => choose(a)}
                   >
-                    {OPENINGS[i].short}
+                    {uiText(OPENINGS[i].short)}
                   </button>
                 ))}
               </div>
@@ -1007,18 +1009,18 @@ export function JourneyWorkbench({
                         setManual(true);
                       }}
                     >
-                      {label}
+                      {uiText(label)}
                     </button>
                   ))}
                 </div>
                 <select
-                  aria-label="影棚灯光"
+                  aria-label={uiText("影棚灯光")}
                   value={lighting}
                   onChange={(e) => flow.setLighting(e.target.value as StudioLighting)}
                 >
                   {Object.entries(lightingNames).map(([k, v]) => (
                     <option key={k} value={k}>
-                      {v}
+                      {uiText(v)}
                     </option>
                   ))}
                 </select>
@@ -1029,7 +1031,7 @@ export function JourneyWorkbench({
         <div className="studio-main">
           {!presenting && (
             <div className="story-column">
-              <aside data-chapter={chapter} className="story" ref={panel} aria-label={chapters[chapter]}>
+              <aside data-chapter={chapter} className="story" ref={panel} aria-label={uiText(chapters[chapter])}>
                 <AnimatedPanel
                   direction="left"
                   distance={10}
@@ -1049,25 +1051,25 @@ export function JourneyWorkbench({
                     <>
                       <BlurText
                         as="h2"
-                        text={chapter === 1 ? story[0] : spec.foldRegionLabel}
+                        text={uiText(chapter === 1 ? story[0] : spec.foldRegionLabel)}
                         triggerKey={`${chapter}-${trace.sha256}`}
                       />
-                      <p className="intro">{story[1]}</p>
+                      <p className="intro">{uiText(story[1])}</p>
                       {chapter === 1 && (
                         <div className="choice-reason">
                           <ShinyBadge active={trace.fold === "yoshimura"}>
-                            {trace.fold === "yoshimura"
+                            {uiText(trace.fold === "yoshimura"
                               ? "通勤主选"
                               : trace.fold === "waterbomb"
                                 ? "结构推导样例"
-                                : "轻跑对照"}
+                                : "轻跑对照")}
                           </ShinyBadge>
                           <span>
-                            {trace.fold === "yoshimura"
+                            {uiText(trace.fold === "yoshimura"
                               ? "封闭菱形壁让折面连续，先评审侧面秩序与上下协调。"
                               : trace.fold === "waterbomb"
                                 ? "两档腰窗可直接对照，为后跟压缩试验选样。"
-                                : "跟踪前掌三段斜折带，比较过渡和斜槽积泥风险。"}
+                                : "跟踪前掌三段斜折带，比较过渡和斜槽积泥风险。")}
                           </span>
                         </div>
                       )}
@@ -1085,7 +1087,7 @@ export function JourneyWorkbench({
                               onHoverSketch={(id) => setHover(findSketch(id)?.id ?? "")}
                             />
                           </SpotlightCard>
-                          <small>母型示意　橙线为山折 · 蓝线为谷折</small>
+                          <small>{uiText("母型示意 橙线为山折 · 蓝线为谷折")}</small>
                         </>
                       ) : (
                         <SpotlightCard className="diagram">
@@ -1100,61 +1102,61 @@ export function JourneyWorkbench({
                             aria-pressed={active?.id === f.id}
                             onClick={() => selectFocus(f)}
                           >
-                            {f.label}
+                            {uiText(f.label)}
                           </button>
                         ))}
                       </div>
                       {(chapter === 1 || active) && (
-                        <p>{active?.detail ?? FEATURE_LABELS[trace.fold].summary}</p>
+                        <p>{uiText(active?.detail ?? FEATURE_LABELS[trace.fold].summary)}</p>
                       )}
                       {chapter === 1 ? (
                         <>
                           <SpotlightCard className="diagram">
                             <Footprint trace={trace} />
                           </SpotlightCard>
-                          <p>{story[3]}</p>
+                          <p>{uiText(story[3])}</p>
                         </>
                       ) : (
                         <>
-                          <h3>几何结果 · GH</h3>
+                          <h3>{uiText("几何结果 · GH")}</h3>
                           {trace.measurement ? (
                             <>
                               <strong className="figure">
                                 <DecryptedMetric value={trace.measurement.clearanceMm} decimals={3} suffix=" mm" />
                               </strong>
-                              <p>1.00× → 1.12×　同一测点增加 0.544 mm，首次触壁的变化仍需试验。</p>
+                              <p>{uiText("1.00× → 1.12× 同一测点增加 0.544 mm，首次触壁的变化仍需试验。")}</p>
                             </>
                           ) : (
                             <p>
-                              {spec.primaryLever.label} {spec.primaryLever.nominalValue}
-                              {spec.primaryLever.unit} · {spec.openingSummary}
+                              {uiText(spec.primaryLever.label)} {spec.primaryLever.nominalValue}
+                              {uiText(spec.primaryLever.unit)} · {uiText(spec.openingSummary)}
                             </p>
                           )}
-                          <h3>实样待验证</h3>
+                          <h3>{uiText("实样待验证")}</h3>
                           <p>
-                            {story[2]}
-                            {story[3]}
+                            {uiText(story[2])}
+                            {uiText(story[3])}
                           </p>
                         </>
                       )}
                       <details>
-                        <summary>工程详情与几何校验</summary>
+                        <summary>{uiText("工程详情与几何校验")}</summary>
                         <p>
-                          {trace.revision} · {spec.closedBreps} 个闭合实体 · {spec.seatingProbes} 个探针 ·{" "}
-                          {spec.foldFaces} 个折面
+                          {uiText(trace.revision)} · {spec.closedBreps} {uiText("个闭合实体 ·")} {spec.seatingProbes} {uiText("个探针 ·")}{" "}
+                          {spec.foldFaces} {uiText("个折面")}
                         </p>
                         <p>
-                          GH {trace.feature.parts.join(" / ")}
+                          GH {uiText(trace.feature.parts.join(" / "))}
                           <br />
-                          整鞋 SHA-256　{trace.sha256}
+                          {uiText("整鞋 SHA-256")}　{uiText(trace.sha256)}
                           <br />
-                          鞋底 SHA-256　{trace.soleSha256}
+                          {uiText("鞋底 SHA-256")}　{uiText(trace.soleSha256)}
                           <br />
-                          GH SHA-256　{trace.sourceSha256}
+                          GH SHA-256　{uiText(trace.sourceSha256)}
                         </p>
                         {trace.ranges.map((r, i) => (
                           <small key={i}>
-                            {Object.values(r).join(" · ")}
+                            {uiText(Object.values(r).join(" · "))}
                             <br />
                           </small>
                         ))}
@@ -1163,35 +1165,35 @@ export function JourneyWorkbench({
                   )}
                   {(chapter === 1 || chapter === 3) && !trace && (
                     <>
-                      <BlurText as="h2" text="独立装配" />
-                      <p>{geometryTitle(project)}</p>
+                      <BlurText as="h2" text={uiText("独立装配")} />
+                      <p>{uiText(geometryTitle(project))}</p>
                       <p>
-                        {asset.manifest.revision} · {asset.manifest.regions.length} 个分区
+                        {uiText(asset.manifest.revision)} · {asset.manifest.regions.length} {uiText("个分区")}
                       </p>
                       {lab && (
                         <>
-                          <h3>几何工况</h3>
+                          <h3>{uiText("几何工况")}</h3>
                           <p>
-                            {lab.load} · 实际下压 {lab.travel.toFixed(2)} mm
+                            {uiText(lab.load)} {uiText("· 实际下压")} {uiText(lab.travel.toFixed(2))} mm
                           </p>
-                          <h3>代理模型估算</h3>
+                          <h3>{uiText("代理模型估算")}</h3>
                           <p>
-                            {lab.atssl
+                            {uiText(lab.atssl
                               ? lab.atssl.materialId + " · 回弹 " + lab.atssl.energyReturnPct + "%"
-                              : "无对应估算"}
+                              : "无对应估算")}
                           </p>
                         </>
                       )}
-                      <p>该模型独立于三款 GH 底型。请选择上方构型查看对应的设计推导。</p>
+                      <p>{uiText("该模型独立于三款 GH 底型。请选择上方构型查看对应的设计推导。")}</p>
                     </>
                   )}
                   {chapter === 2 && (
                     <>
-                      <BlurText as="h2" text={buildSteps[Math.floor(seq)]} triggerKey={Math.floor(seq)} />
+                      <BlurText as="h2" text={uiText(buildSteps[Math.floor(seq)])} triggerKey={Math.floor(seq)} />
                       <p>
-                        {seq < 4.85
+                        {uiText(seq < 4.85
                           ? "水雷折共边芯层 · 独立原理演示。使用当前折角、节距与分区计算。"
-                          : "当前整鞋的分件装配示意。芯层与整鞋拓扑不同，未直接转换。"}
+                          : "当前整鞋的分件装配示意。芯层与整鞋拓扑不同，未直接转换。")}
                       </p>
                       <div className="build-list">
                         {buildSteps.map((name, i) => (
@@ -1206,28 +1208,28 @@ export function JourneyWorkbench({
                             }}
                           >
                             <span className="build-step-idx">0{i + 1}</span>
-                            {name}
+                            {uiText(name)}
                           </button>
                         ))}
                       </div>
                       <p className="journey-spec-note">
-                        参考折角 <DecryptedMetric value={design.angle} decimals={0} suffix="°" /> / 上限{" "}
+                        {uiText("参考折角")} <DecryptedMetric value={design.angle} decimals={0} suffix="°" /> {uiText("/ 上限")}{" "}
                         <DecryptedMetric value={connectedMaxAngle(design)} decimals={1} suffix="°" />
                         <br />
-                        芯层高度 <DecryptedMetric value={sheet.initialHeight} decimals={2} suffix=" mm" /> · 理想薄面
+                        {uiText("芯层高度")} <DecryptedMetric value={sheet.initialHeight} decimals={2} suffix=" mm" /> {uiText("· 理想薄面")}
                       </p>
                       {folding && (
                         <button type="button" aria-pressed={overlay} onClick={() => setOverlay(!overlay)}>
-                          叠加装配位置
+                          {uiText("叠加装配位置")}
                         </button>
                       )}
                     </>
                   )}
                   {chapter === 4 && (
                     <>
-                      <BlurText as="h2" text="材质与配色" />
+                      <BlurText as="h2" text={uiText("材质与配色")} />
                       <p>
-                        当前编辑 {variant} · {project.variants[variant].name}
+                        {uiText("当前编辑")} {uiText(variant)} · {designName(project.variants[variant].name)}
                       </p>
                       <div className="seg">
                         {(["A", "B"] as const).map((v) => (
@@ -1237,7 +1239,7 @@ export function JourneyWorkbench({
                             aria-pressed={variant === v}
                             onClick={() => flow.pick(v, region)}
                           >
-                            方案 {v}
+                            {uiText("方案")} {uiText(v)}
                           </button>
                         ))}
                       </div>
@@ -1249,7 +1251,7 @@ export function JourneyWorkbench({
                             aria-pressed={filter === id}
                             onClick={() => setFilter(id as keyof typeof groups)}
                           >
-                            {label}
+                            {uiText(label)}
                           </button>
                         ))}
                       </div>
@@ -1275,12 +1277,12 @@ export function JourneyWorkbench({
                               <i key={j} style={{ background: c }} />
                             ))}
                           </span>
-                          {p.shortName}
+                          {uiText(p.shortName)}
                         </button>
                       ))}
-                      <h3>追踪分区</h3>
+                      <h3>{uiText("追踪分区")}</h3>
                       <select
-                        aria-label="追踪分区"
+                        aria-label={uiText("追踪分区")}
                         value={region}
                         onChange={(e) => {
                           flow.pick(variant, e.target.value);
@@ -1289,13 +1291,13 @@ export function JourneyWorkbench({
                       >
                         {asset.manifest.regions.map((r) => (
                           <option key={r.id} value={r.id}>
-                            {r.label}
+                            {uiText(r.label)}
                           </option>
                         ))}
                       </select>
-                      <p>{story?.[3] ?? "以实际装配版本为准。"}</p>
+                      <p>{uiText(story?.[3] ?? "以实际装配版本为准。")}</p>
                       <MagneticButton variant="outline" onClick={capture}>
-                        收藏 {variant}
+                        {uiText("收藏")} {uiText(variant)}
                       </MagneticButton>
                     </>
                   )}
@@ -1303,8 +1305,8 @@ export function JourneyWorkbench({
               </aside>
               {editor && (
                 <div className="stage-editor">
-                  <MagneticButton variant="primary" className="dark-action" title={editor.hint} onClick={editChapter}>
-                    <PencilLine size={15} /> {editor.label} <ArrowRight size={15} />
+                  <MagneticButton variant="primary" className="dark-action" title={uiText(editor.hint)} onClick={editChapter}>
+                    <PencilLine size={15} /> {uiText(editor.label)} <ArrowRight size={15} />
                   </MagneticButton>
                 </div>
               )}
@@ -1321,22 +1323,22 @@ export function JourneyWorkbench({
             ) : (
               <>
                 <div className="model-caption">
-                  {geometryTitle(project)} <em>/</em> {detail}
+                  {uiText(geometryTitle(project))} <em>/</em> {uiText(detail)}
                 </div>
-                {status && (
+                {uiText(status && (
                   <div className="stage-msg" role="status">
-                    {status}
+                    {uiText(status)}
                   </div>
-                )}
+                ))}
                 {!presenting && (
                   <>
                     <div className="view-tools">
-                      <button aria-label="重置视角" onClick={() => viewer.current?.resetView()}>
+                      <button aria-label={uiText("重置视角")} onClick={() => viewer.current?.resetView()}>
                         <RotateCcw size={16} />
                       </button>
                       {trace && (
                         <button
-                          aria-label="局部剖面"
+                          aria-label={uiText("局部剖面")}
                           aria-pressed={showMap}
                           onClick={() => setShowMap(!showMap)}
                         >
@@ -1362,7 +1364,7 @@ export function JourneyWorkbench({
                         }))}
                         magnification={1.12}
                         distance={84}
-                        ariaLabel="工程视口机位"
+                        ariaLabel={uiText("工程视口机位")}
                       />
                     </div>
                   </>
@@ -1381,12 +1383,12 @@ export function JourneyWorkbench({
                   setManual(false);
                   setPlaying(!playing);
                 }}
-                aria-label={playing ? "暂停" : "播放折纸演变"}
+                aria-label={uiText(playing ? "暂停" : "播放折纸演变")}
               >
                 {playing ? <Pause size={17} /> : <Play size={17} />}
               </button>
               <button
-                aria-label="上一步"
+                aria-label={uiText("上一步")}
                 onClick={() => {
                   setPlaying(false);
                   setFraction(Math.max(0, (Math.ceil(seq) - 1) / 6.45));
@@ -1394,10 +1396,10 @@ export function JourneyWorkbench({
               >
                 <ChevronLeft size={16} />
               </button>
-              <strong>{buildSteps[Math.floor(seq)]}</strong>
+              <strong>{uiText(buildSteps[Math.floor(seq)])}</strong>
               <input
                 type="range"
-                aria-label="折纸演变"
+                aria-label={uiText("折纸演变")}
                 min={0}
                 max={1}
                 step={0.001}
@@ -1408,7 +1410,7 @@ export function JourneyWorkbench({
                 }}
               />
               <button
-                aria-label="下一步"
+                aria-label={uiText("下一步")}
                 onClick={() => {
                   setPlaying(false);
                   setFraction(Math.min(1, (Math.floor(seq) + 1) / 6.45));
@@ -1418,10 +1420,10 @@ export function JourneyWorkbench({
               </button>
             </>
           ) : (
-            <strong>工程工具　{chapter === 5 ? "六维评价与历史证据" : chapters[chapter]}</strong>
+            <strong>{uiText("工程工具")}　{uiText(chapter === 5 ? "六维评价与历史证据" : chapters[chapter])}</strong>
           )}
           <MagneticButton variant="primary" className="dark-action" onClick={() => flow.go(4)}>
-            返回 CMF 设计
+            {uiText("返回 CMF 设计")}
           </MagneticButton>
         </div>
       </section>

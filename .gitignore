@@ -7,3 +7,4 @@ dist-offline/
 .DS_Store
 Thumbs.db
 coverage/
+output/playwright/

@@ -1,3 +1,4 @@
+import { uiText } from "../i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Activity, AlertTriangle, CheckCircle2, Flame, Layers, Navigation, Pause, Play, ShieldAlert } from "lucide-react";
 import type { LoadCase, SolidDesign, ZoneMorphologyMap } from "../solidDesign.ts";
@@ -516,7 +517,7 @@ function HysteresisChart({
         e.preventDefault();
         onTravel(e.key==="Home"?0:e.key==="End"?8:Math.max(0,Math.min(8,(currentTravelMm??0)+(e.key==="ArrowRight"?.1:-.1))));
       }}
-      aria-label="ATSSL 800 N 载荷-位移滞回曲线"
+      aria-label={uiText("ATSSL 800 N 载荷-位移滞回曲线")}
     >
       {/* DS I (100–200 N) & DS II (500–750 N) shaded evaluation bands */}
       <rect
@@ -617,13 +618,13 @@ function HysteresisChart({
             fontSize="7.5"
             fontFamily="var(--font-mono, monospace)"
           >
-            锁止 {result.lockupTravelMm.toFixed(1)}mm
+            {uiText("锁止")} {uiText(result.lockupTravelMm.toFixed(1))}mm
           </text>
         </g>
       )}
 
       {/* Hysteresis loop fill + loading/unloading strokes */}
-      {loopAreaPath && <path d={loopAreaPath} fill="rgba(56, 189, 248, 0.14)" />}
+      {uiText(loopAreaPath && <path d={loopAreaPath} fill="rgba(56, 189, 248, 0.14)" />)}
       <path d={unloadPath} fill="none" stroke="var(--accent-telemetry)" strokeWidth={1.3} strokeDasharray="3 2" />
       <path d={loadPath} fill="none" stroke="var(--ink-primary)" strokeWidth={1.7} />
 
@@ -642,11 +643,11 @@ function HysteresisChart({
       <g transform={`translate(${W - 116}, ${H - 36})`}>
         <line x1={0} x2={12} y1={0} y2={0} stroke="var(--ink-primary)" strokeWidth={1.6} />
         <text x={15} y={3} fill="var(--ink-primary)" fontSize="7.5" fontFamily="var(--font-mono, monospace)">
-          加载
+          {uiText("加载")}
         </text>
         <line x1={42} x2={54} y1={0} y2={0} stroke="var(--accent-telemetry)" strokeWidth={1.3} strokeDasharray="3 2" />
         <text x={57} y={3} fill="var(--accent-telemetry)" fontSize="7.5" fontFamily="var(--font-mono, monospace)">
-          卸载 ER {result.energyReturnPct}%
+          {uiText("卸载 ER")} {result.energyReturnPct}%
         </text>
       </g>
     </svg>
@@ -682,7 +683,7 @@ function RadarChart({
       viewBox={`0 0 ${W} ${H}`}
       style={{ width: "100%", height: 132, display: "block" }}
       role="img"
-      aria-label="6 轴生物力学对标雷达图"
+      aria-label={uiText("6 轴生物力学对标雷达图")}
     >
       {/* Concentric hexagonal grid rings */}
       {[25, 50, 75, 100].map((level) => (
@@ -711,7 +712,7 @@ function RadarChart({
               fontSize="8.5"
               fontWeight="600"
             >
-              {axis.shortLabel}
+              {uiText(axis.shortLabel)}
             </text>
           </g>
         );
@@ -738,11 +739,11 @@ function RadarChart({
       <g transform="translate(204, 16)">
         <line x1={0} x2={12} y1={4} y2={4} stroke="var(--ink-primary)" strokeWidth={1.7} />
         <text x={16} y={7} fill="var(--ink-primary)" fontSize="8.5" fontWeight="700">
-          当前方案
+          {uiText("当前方案")}
         </text>
         <line x1={0} x2={12} y1={18} y2={18} stroke="var(--accent-telemetry)" strokeWidth={1.3} strokeDasharray="3 2" />
         <text x={16} y={21} fill="var(--accent-telemetry)" fontSize="8.5" fontWeight="600">
-          {benchmark.shortName} · {benchmark.speedTag}
+          {uiText(benchmark.shortName)} · {uiText(benchmark.speedTag)}
         </text>
 
         {RADAR_AXES.map((axis, idx) => {
@@ -753,7 +754,7 @@ function RadarChart({
           return (
             <g key={axis.key} transform={`translate(0, ${y})`}>
               <text x={0} y={0} fill="var(--ink-muted)" fontSize="8.5">
-                {axis.label}
+                {uiText(axis.label)}
               </text>
               <text
                 x={72}
@@ -774,7 +775,7 @@ function RadarChart({
                 fontSize="8"
                 fontFamily="var(--font-mono, monospace)"
               >
-                {delta >= 0 ? `+${delta}` : delta}
+                {uiText(delta >= 0 ? `+${delta}` : delta)}
               </text>
             </g>
           );
@@ -1010,48 +1011,48 @@ export function AtsslDashboard({
     <section
       className={className ? `atssl-dashboard ${className}` : "atssl-dashboard"}
       style={S.root}
-      aria-label="ATSSL 5D 力学仿真与 DFM 仪表盘"
+      aria-label={uiText("ATSSL 5D 力学仿真与 DFM 仪表盘")}
     >
       {/* Header + subtle engineering disclaimer */}
       <div style={S.topRow}>
         <span style={S.titleGroup}>
           <Activity size={12} color="var(--accent-telemetry)" />
-          ATSSL 工程估算
+          {uiText("ATSSL 工程估算")}
         </span>
-        <span style={S.disclaimer} title="基于陈焱虚折痕势能与安踏 ATSSL 14-Block 标定代理模型">
-          工程趋势估算 · 非最终 FEA 认证
+        <span style={S.disclaimer} title={uiText("基于陈焱虚折痕势能与安踏 ATSSL 14-Block 标定代理模型")}>
+          {uiText("工程趋势估算 · 非最终 FEA 认证")}
         </span>
       </div>
 
       {/* Compact selector row: Material + Runner Profile + Speed-Tagged Benchmark */}
       <div style={S.selectorGrid}>
         <label style={S.selectWrap}>
-          <span style={S.selectLabelRow}>材料工艺</span>
+          <span style={S.selectLabelRow}>{uiText("材料工艺")}</span>
           <select
-            aria-label="中底材料工艺"
+            aria-label={uiText("中底材料工艺")}
             style={S.select}
             value={materialId}
             onChange={(e) => handleMaterial(e.target.value as MidsoleMaterialId)}
           >
             {MIDSOLE_MATERIAL_LIST.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.shortLabel} ({m.densityGcm3})
+                {uiText(m.shortLabel)} ({m.densityGcm3})
               </option>
             ))}
           </select>
         </label>
 
         <label style={S.selectWrap}>
-          <span style={S.selectLabelRow}>跑者画像</span>
+          <span style={S.selectLabelRow}>{uiText("跑者画像")}</span>
           <select
-            aria-label="目标跑者画像"
+            aria-label={uiText("目标跑者画像")}
             style={S.select}
             value={profileId}
             onChange={(e) => handleProfile(e.target.value as RunnerProfileId)}
           >
             {RUNNER_PROFILE_LIST.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.shortLabel}
+                {uiText(p.shortLabel)}
               </option>
             ))}
           </select>
@@ -1059,18 +1060,18 @@ export function AtsslDashboard({
 
         <label style={S.selectWrap}>
           <span style={S.selectLabelRow}>
-            <span>独立实测对标</span>
-            <span style={S.speedBadge}>{benchmark.speedTag}</span>
+            <span>{uiText("独立实测对标")}</span>
+            <span style={S.speedBadge}>{uiText(benchmark.speedTag)}</span>
           </span>
           <select
-            aria-label="实验室对标鞋款"
+            aria-label={uiText("实验室对标鞋款")}
             style={S.select}
             value={benchmark.id}
             onChange={(e) => handleBenchmark(e.target.value)}
           >
             {LAB_BENCHMARKS.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.shortName} · {b.speedTag}
+                {uiText(b.shortName)} · {uiText(b.speedTag)}
               </option>
             ))}
           </select>
@@ -1079,13 +1080,13 @@ export function AtsslDashboard({
 
       {/* Compact 6-KPI SpaceX Telemetry Grid with Plain-Chinese Verdict Badges + Visual Range Bars */}
       <div style={S.kpiGrid}>
-        <div style={S.kpiCard} title={`100–200 N 初触地脚感刚度（越低越软，目标 ${profile.targetKpis.ds1Range[0]}–${profile.targetKpis.ds1Range[1]} N/mm）`}>
+        <div style={S.kpiCard} title={uiText(`100–200 N 初触地脚感刚度（越低越软，目标 ${profile.targetKpis.ds1Range[0]}–${profile.targetKpis.ds1Range[1]} N/mm）`)}>
           <div style={S.kpiLabelRow}>
-            <span>DS I 脚感</span>
-            <span style={S.verdictBadge(verdicts.ds1.tone)}>{verdicts.ds1.label}</span>
+            <span>{uiText("DS I 脚感")}</span>
+            <span style={S.verdictBadge(verdicts.ds1.tone)}>{uiText(verdicts.ds1.label)}</span>
           </div>
           <div style={S.kpiValueRow}>
-            <strong style={S.kpiVal}>{result.ds1.toFixed(1)}</strong>
+            <strong style={S.kpiVal}>{uiText(result.ds1.toFixed(1))}</strong>
             <span style={S.kpiUnit}>N/mm</span>
           </div>
           <div style={S.kpiBarTrack} aria-hidden="true">
@@ -1093,13 +1094,13 @@ export function AtsslDashboard({
           </div>
         </div>
 
-        <div style={S.kpiCard} title="500–750 N 动态冲击缓震刚度（越低缓震越佳）">
+        <div style={S.kpiCard} title={uiText("500–750 N 动态冲击缓震刚度（越低缓震越佳）")}>
           <div style={S.kpiLabelRow}>
-            <span>DS II 缓震</span>
-            <span style={S.verdictBadge(verdicts.ds2.tone)}>{verdicts.ds2.label}</span>
+            <span>{uiText("DS II 缓震")}</span>
+            <span style={S.verdictBadge(verdicts.ds2.tone)}>{uiText(verdicts.ds2.label)}</span>
           </div>
           <div style={S.kpiValueRow}>
-            <strong style={S.kpiVal}>{result.ds2.toFixed(1)}</strong>
+            <strong style={S.kpiVal}>{uiText(result.ds2.toFixed(1))}</strong>
             <span style={S.kpiUnit}>N/mm</span>
           </div>
           <div style={S.kpiBarTrack} aria-hidden="true">
@@ -1107,13 +1108,13 @@ export function AtsslDashboard({
           </div>
         </div>
 
-        <div style={S.kpiCard} title={`能量回归率（目标 ≥ ${profile.targetKpis.minErPct}%）`}>
+        <div style={S.kpiCard} title={uiText(`能量回归率（目标 ≥ ${profile.targetKpis.minErPct}%）`)}>
           <div style={S.kpiLabelRow}>
-            <span>ER 回弹</span>
-            <span style={S.verdictBadge(verdicts.er.tone)}>{verdicts.er.label}</span>
+            <span>{uiText("ER 回弹")}</span>
+            <span style={S.verdictBadge(verdicts.er.tone)}>{uiText(verdicts.er.label)}</span>
           </div>
           <div style={S.kpiValueRow}>
-            <strong style={S.kpiVal}>{result.energyReturnPct.toFixed(1)}</strong>
+            <strong style={S.kpiVal}>{uiText(result.energyReturnPct.toFixed(1))}</strong>
             <span style={S.kpiUnit}>%</span>
           </div>
           <div style={S.kpiBarTrack} aria-hidden="true">
@@ -1121,13 +1122,13 @@ export function AtsslDashboard({
           </div>
         </div>
 
-        <div style={S.kpiCard} title="800 N 冲击前后向推进分力（受斜折构型与折痕倾角驱动）">
+        <div style={S.kpiCard} title={uiText("800 N 冲击前后向推进分力（受斜折构型与折痕倾角驱动）")}>
           <div style={S.kpiLabelRow}>
-            <span>A-P 推进</span>
-            <span style={S.verdictBadge(verdicts.ap.tone)}>{verdicts.ap.label}</span>
+            <span>{uiText("A-P 推进")}</span>
+            <span style={S.verdictBadge(verdicts.ap.tone)}>{uiText(verdicts.ap.label)}</span>
           </div>
           <div style={S.kpiValueRow}>
-            <strong style={S.kpiVal}>{result.apPropulsionN.toFixed(1)}</strong>
+            <strong style={S.kpiVal}>{uiText(result.apPropulsionN.toFixed(1))}</strong>
             <span style={S.kpiUnit}>N</span>
           </div>
           <div style={S.kpiBarTrack} aria-hidden="true">
@@ -1135,13 +1136,13 @@ export function AtsslDashboard({
           </div>
         </div>
 
-        <div style={S.kpiCard} title={`内外侧摆动力（越低越稳，目标 ≤ ${profile.targetKpis.maxMlStabilityN} N）`}>
+        <div style={S.kpiCard} title={uiText(`内外侧摆动力（越低越稳，目标 ≤ ${profile.targetKpis.maxMlStabilityN} N）`)}>
           <div style={S.kpiLabelRow}>
-            <span>M-L 稳定</span>
-            <span style={S.verdictBadge(verdicts.ml.tone)}>{verdicts.ml.label}</span>
+            <span>{uiText("M-L 稳定")}</span>
+            <span style={S.verdictBadge(verdicts.ml.tone)}>{uiText(verdicts.ml.label)}</span>
           </div>
           <div style={S.kpiValueRow}>
-            <strong style={S.kpiVal}>{result.mlStabilityN.toFixed(1)}</strong>
+            <strong style={S.kpiVal}>{uiText(result.mlStabilityN.toFixed(1))}</strong>
             <span style={S.kpiUnit}>N</span>
           </div>
           <div style={S.kpiBarTrack} aria-hidden="true">
@@ -1156,12 +1157,12 @@ export function AtsslDashboard({
               ? "rgba(56,189,248,0.48)"
               : "var(--border-hairline)",
           }}
-          title="等效泊松比 ν（负值表示受压向心收缩的负泊松比吸能效应）"
+          title={uiText("等效泊松比 ν（负值表示受压向心收缩的负泊松比吸能效应）")}
         >
           <div style={S.kpiLabelRow}>
-            <span>泊松比 ν</span>
+            <span>{uiText("泊松比 ν")}</span>
             <span style={S.verdictBadge(verdicts.nu.tone, result.auxeticActive)}>
-              {verdicts.nu.label}
+              {uiText(verdicts.nu.label)}
             </span>
           </div>
           <div style={S.kpiValueRow}>
@@ -1171,9 +1172,9 @@ export function AtsslDashboard({
                 color: result.auxeticActive ? "var(--accent-telemetry)" : "var(--ink-primary)",
               }}
             >
-              {result.effectiveNu > 0 ? `+${result.effectiveNu.toFixed(2)}` : result.effectiveNu.toFixed(2)}
+              {uiText(result.effectiveNu > 0 ? `+${result.effectiveNu.toFixed(2)}` : result.effectiveNu.toFixed(2))}
             </strong>
-            <span style={S.kpiUnit}>{result.auxeticActive ? "向心收" : "常规"}</span>
+            <span style={S.kpiUnit}>{uiText(result.auxeticActive ? "向心收" : "常规")}</span>
           </div>
           <div style={S.kpiBarTrack} aria-hidden="true">
             <div style={{ width: `${Math.round(verdicts.nu.fill * 100)}%`, height: "100%", background: toneFillColor(verdicts.nu.tone), transition: "width 140ms ease" }} />
@@ -1184,7 +1185,7 @@ export function AtsslDashboard({
       {/* Dual Tabbed Vector Chart (F–δ Hysteresis | 6-Axis Benchmark Radar) */}
       <div style={S.chartBox}>
         <div style={S.chartHeader}>
-          <div style={S.tabs} role="tablist" aria-label="力学图表切换">
+          <div style={S.tabs} role="tablist" aria-label={uiText("力学图表切换")}>
             <button
               type="button"
               role="tab"
@@ -1192,7 +1193,7 @@ export function AtsslDashboard({
               style={S.tabBtn(activeTab === "hysteresis")}
               onClick={() => setActiveTab("hysteresis")}
             >
-              F–δ 滞回曲线
+              {uiText("F–δ 滞回曲线")}
             </button>
             <button
               type="button"
@@ -1201,19 +1202,19 @@ export function AtsslDashboard({
               style={S.tabBtn(activeTab === "radar")}
               onClick={() => setActiveTab("radar")}
             >
-              6 轴对标雷达
+              {uiText("6 轴对标雷达")}
             </button>
           </div>
           <span style={S.chartMeta}>
-            {activeTab === "hysteresis"
+            {uiText(activeTab === "hysteresis"
               ? `800N @ ${result.peakTravelMm.toFixed(1)}mm`
-              : `${benchmark.protocol} · ${benchmark.speedTag}`}
+              : `${benchmark.protocol} · ${benchmark.speedTag}`)}
           </span>
         </div>
 
         {activeTab === "hysteresis" ? (
           <><HysteresisChart result={result} currentTravelMm={currentTravelMm} onTravel={onTravel}/>
-          {onTravel&&<small className="sim-caption">拖动曲线或用方向键调节几何下压量，首次接触处限位。800 N 曲线为代理模型估算，与实测对标分开。</small>}</>
+          {onTravel&&<small className="sim-caption">{uiText("拖动曲线或用方向键调节几何下压量，首次接触处限位。800 N 曲线为代理模型估算，与实测对标分开。")}</small>}</>
         ) : (
           <RadarChart scores={result.radarScores} benchmark={benchmark} />
         )}
@@ -1232,9 +1233,9 @@ export function AtsslDashboard({
                   aria-pressed={active}
                   style={S.phaseBtn(active)}
                   onClick={() => handleGait(phase.midpoint)}
-                  title={`${phase.label} ${phase.range}`}
+                  title={uiText(`${phase.label} ${phase.range}`)}
                 >
-                  {phase.label}
+                  {uiText(phase.label)}
                 </button>
               );
             })}
@@ -1244,20 +1245,20 @@ export function AtsslDashboard({
             aria-pressed={forceOverlayEnabled}
             style={S.heatBtn(forceOverlayEnabled, "var(--accent-teal)")}
             onClick={toggleForceOverlay}
-            title="在 3D 鞋底上实时叠加下压力、A-P 推进、M-L 稳态与负泊松比收缩矢量箭头"
+            title={uiText("在 3D 鞋底上实时叠加下压力、A-P 推进、M-L 稳态与负泊松比收缩矢量箭头")}
           >
             <Navigation size={10} />
-            3D 力流箭头
+            {uiText("3D 力流箭头")}
           </button>
           <button
             type="button"
             aria-pressed={heatmapEnabled}
             style={S.heatBtn(heatmapEnabled, "var(--accent-telemetry)")}
             onClick={toggleHeatmap}
-            title="将当前步态各 Block 归一化应力同步至 3D 视口云图"
+            title={uiText("将当前步态各 Block 归一化应力同步至 3D 视口云图")}
           >
             <Flame size={10} />
-            应力趋势示意
+            {uiText("应力趋势示意")}
           </button>
         </div>
 
@@ -1267,16 +1268,16 @@ export function AtsslDashboard({
             aria-pressed={gaitPlaying}
             style={S.playBtn(gaitPlaying)}
             onClick={toggleGaitPlayback}
-            title={gaitPlaying ? "暂停步态力流演示" : "连续播放 0–0.20s 着地→过渡→蹬伸 3D 步态演示"}
+            title={uiText(gaitPlaying ? "暂停步态力流演示" : "连续播放 0–0.20s 着地→过渡→蹬伸 3D 步态演示")}
           >
             {gaitPlaying ? <Pause size={9} /> : <Play size={9} />}
-            <span>{gaitPlaying ? "暂停" : "步态演示"}</span>
+            <span>{uiText(gaitPlaying ? "暂停" : "步态演示")}</span>
           </button>
-          <span>{contactTimeSec}s</span>
+          <span>{uiText(contactTimeSec)}s</span>
           <input
             type="range"
             className="range"
-            aria-label="触地步态进度"
+            aria-label={uiText("触地步态进度")}
             min={0}
             max={100}
             step={1}
@@ -1285,11 +1286,11 @@ export function AtsslDashboard({
             onChange={(e) => handleGait(Number(e.target.value) / 100)}
           />
           <span style={{ color: "var(--accent-amber)" }}>
-            {peakBlockId} {peakStressPct}%
+            {uiText(peakBlockId)} {peakStressPct}%
           </span>
         </div>
 
-        <div style={S.heatbar} aria-label="三区力流热条">
+        <div style={S.heatbar} aria-label={uiText("三区力流热条")}>
           {(
             [
               { key: "heel", label: "后跟", val: zoneStress.heel },
@@ -1308,7 +1309,7 @@ export function AtsslDashboard({
                 color: "var(--ink-muted)",
               }}
             >
-              <span>{z.label}</span>
+              <span>{uiText(z.label)}</span>
               <div
                 style={{
                   flex: 1,
@@ -1333,9 +1334,9 @@ export function AtsslDashboard({
       </div>
 
       {/* Compact DFM Traffic-Light Strip */}
-      <div style={S.dfmRow} aria-label="DFM 制造与痛点红绿灯检查">
+      <div style={S.dfmRow} aria-label={uiText("DFM 制造与痛点红绿灯检查")}>
         {result.dfm.checks.map((item) => (
-          <div key={item.id} style={S.dfmPill(item.status)} title={item.detail}>
+          <div key={item.id} style={S.dfmPill(item.status)} title={uiText(item.detail)}>
             <div
               style={{
                 display: "flex",
@@ -1347,7 +1348,7 @@ export function AtsslDashboard({
               }}
             >
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {item.label}
+                {uiText(item.label)}
               </span>
               {item.status === "pass" ? (
                 <CheckCircle2 size={9} color="var(--accent-teal)" />
@@ -1365,15 +1366,15 @@ export function AtsslDashboard({
                 whiteSpace: "nowrap",
               }}
             >
-              {item.valueText}
+              {uiText(item.valueText)}
             </strong>
           </div>
         ))}
 
-        <div style={S.massBox} title={`单只鞋底估算质量 · ${profile.strategyNote}`}>
+        <div style={S.massBox} title={uiText(`单只鞋底估算质量 · ${profile.strategyNote}`)}>
           <span style={{ fontSize: 8, color: "var(--ink-muted)", display: "inline-flex", alignItems: "center", gap: 2 }}>
             <Layers size={8} />
-            估重
+            {uiText("估重")}
           </span>
           <strong style={{ fontSize: 10.5, color: "var(--ink-primary)" }}>
             {Math.round(result.dfm.estimatedSoleMassG)}g
@@ -1382,10 +1383,10 @@ export function AtsslDashboard({
       </div>
 
       {activeAlert && (
-        <div style={S.warnBar(activeAlert.isFail)} role="status" title={activeAlert.text}>
+        <div style={S.warnBar(activeAlert.isFail)} role="status" title={uiText(activeAlert.text)}>
           <AlertTriangle size={11} style={{ flexShrink: 0 }} />
           <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-            {activeAlert.text}
+            {uiText(activeAlert.text)}
           </span>
         </div>
       )}

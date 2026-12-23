@@ -1,3 +1,4 @@
+import { uiText } from "../../i18n.ts";
 import type React from "react";
 import { Fragment, useId, useRef } from "react";
 import { EASE_EXPO, EASE_OUT, Flip, gsap, prefersReducedMotion, useGSAP } from "../../motion/gsapSetup.ts";
@@ -153,7 +154,7 @@ export function StudioDock({
       ref={dockRef}
       className={classes}
       role="toolbar"
-      aria-label={ariaLabel}
+      aria-label={uiText(ariaLabel)}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
     >
@@ -166,8 +167,8 @@ export function StudioDock({
             }}
             type="button"
             className="bit-dock-item"
-            title={item.title ?? item.label}
-            aria-label={item.title ?? item.label}
+            title={uiText(item.title ?? item.label)}
+            aria-label={uiText(item.title ?? item.label)}
             aria-pressed={item.active}
             data-active={item.active ? "true" : undefined}
             onClick={() => handleItemClick(item)}
@@ -185,7 +186,7 @@ export function StudioDock({
                   {item.icon}
                 </span>
               )}
-              <span className="bit-dock-label">{item.label}</span>
+              <span className="bit-dock-label">{uiText(item.label)}</span>
             </span>
           </button>
         </Fragment>

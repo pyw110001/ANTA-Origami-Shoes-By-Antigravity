@@ -26,12 +26,13 @@ export function chapterFor(tool: ChapterTool["id"]): number {
 }
 
 export type Theme = "light" | "dark";
-const themeKey = "super-a.theme";
+// 6.1 auto-saved light on mount, even when no preference was selected.
+const themeKey = "super-a.appearance";
 export function readTheme(): Theme {
   try {
-    return localStorage.getItem(themeKey) === "dark" ? "dark" : "light";
+    return localStorage.getItem(themeKey) === "light" ? "light" : "dark";
   } catch {
-    return "light";
+    return "dark";
   }
 }
 

@@ -1,7 +1,9 @@
+import { uiText } from "./i18n.ts";
 import { seed, freeze, removeVersion, workingProject, plan, withPlan } from "./portfolio.ts";
 import { StudioWorkspace, PresentationDeck } from "./StudioWorkspace.tsx";
-import { useMemo } from "react";
-import { chapterFor, restoredWorkspace, saveTheme, type Theme, type Workspace } from "./workflow.ts";
+import { useMemo, useSyncExternalStore } from "react";
+import { getLanguage, subscribeLanguage } from "./i18n.ts";
+import { chapterFor, restoredWorkspace, readTheme, saveTheme, type Theme, type Workspace } from "./workflow.ts";
 import { readArchive, writeArchive } from "./reviewArchive.ts";
 import { createExperiment } from "./cmf/experiment.ts";
 import {
@@ -43,24 +45,16 @@ function openingForAsset(asset: CmfAsset): WaterbombOpening {
   return asset.manifest.revision === WIDE_WATERBOMB.manifest.revision ? "wide" : "nominal";
 }
 
-function readInitialTheme(): Theme {
-  try {
-    const stored = localStorage.getItem("super-a.theme");
-    if (stored === "light" || stored === "dark") return stored;
-  } catch {
-    // Some offline / private browser sessions do not provide localStorage.
-  }
-  return "dark";
-}
-
 export default function App() {
+  // Re-render the existing tree in place. Do not remount any WebGL viewers or editors.
+  useSyncExternalStore(subscribeLanguage, getLanguage);
   const [project, setProject] = useState(newProject);
-  const [cmf, setCmf] = useState(() => workingProject(initialProject(FOLD_ENTRIES[2].asset)));
+  const [cmf, setCmf] = useState(() => workingProject(initialProject(FOLD_ENTRIES[0].asset)));
   const camera = useRef<Flow["camera"]["current"]>(undefined);
   const cache = useRef<Record<string, CmfProject>>({});
   const [stage, setStage] = useState<WorkbenchStage | "legacy">("journey");
   const [chapter, setChapter] = useState(0);
-  const [theme, setTheme] = useState<Theme>(readInitialTheme);
+  const [theme, setTheme] = useState<Theme>(readTheme);
   // Present over the mounted workspace so even local editor state (e.g. a CMF split) survives.
   const [slide, setSlide] = useState<number | null>(null);
   const chapterPosition = useRef<ChapterPosition | null>(null);
@@ -70,9 +64,7 @@ export default function App() {
   const [wide, setWide] = useState(false);
   const [forceFlow, setForce] = useState(false);
   const [feature, setFeature] = useState("");
-  const [lighting, setLighting] = useState<Flow["lighting"]>(() =>
-    readInitialTheme() === "dark" ? "dark-rim" : "office",
-  );
+  const [lighting, setLighting] = useState<Flow["lighting"]>("dark-rim");
   const [material, setMaterial] = useState<Flow["material"]>("nitrogen-80");
   const [variant, setVariant] = useState<VariantId>("A");
   const [region, setRegion] = useState("midsole.folds");
@@ -98,7 +90,6 @@ export default function App() {
     setBook((b) => seed(b, cmf));
   }, [cmf, currentSha]);
   useEffect(() => {
-    saveTheme(theme);
     document
       .querySelector('meta[name="theme-color"]')
       ?.setAttribute("content", theme === "dark" ? "#050608" : "#ffffff");
@@ -163,7 +154,7 @@ export default function App() {
   useGSAP(
     () => {
       const host = stageHostRef.current;
-      if (!host) return;
+      if (!host || host.querySelector(".atelier")) return;
       const targets = host.querySelectorAll<HTMLElement>(".workspace > *");
       if (!targets.length) return;
 
@@ -275,7 +266,8 @@ export default function App() {
     commitDraft();
     const saved = library[c.sha];
     const next = { ...saved, variants: { ...saved.variants, [c.variant]: c.recipe } };
-    if (c.lighting) setLighting(c.lighting);
+    const sameAsset = c.sha === currentSha && stage === "cmf";
+    if (!sameAsset && c.lighting) setLighting(c.lighting);
     cache.current[c.sha] = next;
     setCmf(next);
     setFeature("");
@@ -284,7 +276,7 @@ export default function App() {
     if (shoeFold(next.asset.manifest) === "waterbomb") setWide(openingForAsset(next.asset) === "wide");
     if (book.experiments[c.sha]) setLabAsset(next.asset);
     setBook((b) => ({ ...b, drafts: { ...b.drafts, [draftKey(next, c.variant)]: c.review } }));
-    setEditorEntry((n) => n + 1);
+    if (!sameAsset) setEditorEntry((n) => n + 1);
     navigate(4, "cmf");
   }
   async function save() {
@@ -301,7 +293,7 @@ export default function App() {
         region: resolvedFocusRegion,
         labSha: labAsset?.manifest.sha256,
         library,
-        book,
+        book: stage === "cmf" ? freeze(book, cmf, variant, resolvedFocusRegion, { lighting }) : book,
         work: project,
       });
       download("SUPER-A-" + cmf.asset.manifest.revision + ".json", data, "application/json");
@@ -458,9 +450,9 @@ export default function App() {
     forceFlow,
     toggleForce: () => setForce((f) => !f),
     setBook,
-    design: (asset, id, region, view, reason, comparisonWide) => {
+    design: (asset, id, region, view, reason, comparisonWide, pose) => {
       if (comparisonWide !== undefined) setWide(comparisonWide);
-      camera.current = undefined;
+      camera.current = pose;
       chooseFold(asset);
       setFeature(id);
       setRegion(region);
@@ -474,10 +466,10 @@ export default function App() {
     theme,
     toggleTheme: () => {
       const next: Theme = theme === "light" ? "dark" : "light";
+      saveTheme(next);
       setTheme(next);
-      setLighting(next === "dark" ? "dark-rim" : "office");
     },
-    presenting: false,
+    presenting,
     present,
     exitPresentation,
     go,
@@ -523,6 +515,15 @@ export default function App() {
       setNotice({ text: "版本已保存在方案库，主推与备选仍指向原版本。" });
     },
     restore,
+    restoreDraft: (next, reviews) => {
+      // This history entry already carries evidence for both recipes.
+      cache.current[next.asset.manifest.sha256] = next;
+      setBook((b) => ({
+        ...b,
+        drafts: { ...b.drafts, [draftKey(next, "A")]: reviews[0], [draftKey(next, "B")]: reviews[1] },
+      }));
+      setCmf(next);
+    },
     remove: (id) => {
       const p = plan(book, book.candidates.find((c) => c.id === id)?.sha ?? currentSha);
       if (p.primary === id || p.alternate === id) {
@@ -620,7 +621,7 @@ export default function App() {
         {activeWorkspace}
         {busy && (
           <div className="lab-busy" role="status">
-            正在校验实验整鞋与分区…
+            {uiText("正在校验实验整鞋与分区…")}
           </div>
         )}
       </div>
@@ -631,7 +632,7 @@ export default function App() {
           data-theme={theme}
           role="dialog"
           aria-modal="true"
-          aria-label="设计演示"
+          aria-label={uiText("设计演示")}
         >
           <PresentationDeck
             project={cmf}

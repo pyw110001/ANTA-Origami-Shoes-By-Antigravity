@@ -1,3 +1,4 @@
+import { uiText } from "./i18n.ts";
 import {SheetStudy} from "./journey/SheetStudy.tsx";
 import { useMemo, useRef } from "react";
 import { ArrowRight } from "lucide-react";
@@ -137,17 +138,17 @@ export function ConnectedWorkbench({ draft, bindings, onDraft }: {
         {format:"obj",label:"当前整底 OBJ",run:()=>file("obj")},
       ]}
     >
-      <Viewport frame={frame} title={inspect?"单元与共边":"整底模型"}
+      <Viewport frame={frame} title={uiText(inspect?"单元与共边":"整底模型")}
         subtitle={inspect?REGION_NAME[region]+" · "+(cell?.id??"—")
           :"概念右脚 · "+design.sole.length+" × "+design.sole.width+" mm"}
         view={view} onView={view=>onDraft({view})} onPick={pick} onInspect={()=>changeMode("unit")} stats={stats}
         pressLabel={plates?"压板下移 "+millimetres(travel):undefined}/>
-      <aside ref={inspectorRef} className="inspector connected-inspector" aria-label="参数与结果">
+      <aside ref={inspectorRef} className="inspector connected-inspector" aria-label={uiText("参数与结果")}>
         <div className="inspector-body">
           {(mode==="unit"||mode==="layout")&&<details className="flat-panel" open={inspect}>
-            <summary>二维展开 · 点击折痕定位单元</summary>
+            <summary>{uiText("二维展开 · 点击折痕定位单元")}</summary>
             <SheetStudy sheet={sheet} index={index} progress={inspect?1:4} onPick={pick} compact/>
-            <small>当前宽度 {pose.width.toFixed(1)} mm · {edgeOutlineStatus(sheet,pose.points).length} 条越界边</small>
+            <small>{uiText("当前宽度")} {uiText(pose.width.toFixed(1))} mm · {edgeOutlineStatus(sheet,pose.points).length} {uiText("条越界边")}</small>
           </details>}
           {mode==="layout" && <SheetLayoutControls design={design} sheet={sheet} region={region}
             onRegion={region=>onDraft({region,selected:null})} onPreset={applyPreset}
@@ -164,8 +165,8 @@ export function ConnectedWorkbench({ draft, bindings, onDraft }: {
               onDraft({baseline:design});setNotice({text:"已将当前方案存为基准。"});
             }}/>}
         </div>
-        <section className="pipeline-handoff-bar" aria-label="阶段流转">
-          <span className="pipeline-step-tag">共边芯层 · 仅长宽与留边</span>
+        <section className="pipeline-handoff-bar" aria-label={uiText("阶段流转")}>
+          <span className="pipeline-step-tag">{uiText("共边芯层 · 仅长宽与留边")}</span>
           <button
             type="button"
             className="button primary pipeline-cta-btn"
@@ -174,7 +175,7 @@ export function ConnectedWorkbench({ draft, bindings, onDraft }: {
               bindings.stages.select("solid");
             }}
           >
-            <span>同步鞋底轮廓</span>
+            <span>{uiText("同步鞋底轮廓")}</span>
             <ArrowRight size={13} />
           </button>
         </section>

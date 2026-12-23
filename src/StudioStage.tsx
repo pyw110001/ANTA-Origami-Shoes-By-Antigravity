@@ -1,3 +1,4 @@
+import { uiText } from "./i18n.ts";
 import { useRef, useEffect, useState } from "react";
 import { Crosshair, RotateCcw, Sun } from "lucide-react";
 import { StudioDock, type StudioDockItem } from "./ui/bits/index.ts";
@@ -94,6 +95,7 @@ export async function studioView(
     const entries = items.map((i) => ({
       scene: scenes[assets.findIndex((a) => a.manifest.sha256 === i.asset.manifest.sha256)],
       recipe: i.recipe,
+      manifest: i.asset.manifest,
       label: i.recipe.name,
       revision: i.asset.manifest.revision,
     }));
@@ -151,6 +153,8 @@ export function StudioStage({
   pick,
   reset = 0,
   live = false,
+  camera,
+  suspended = false,
 }: {
   items: Sheet[];
   lighting: Flow["lighting"];
@@ -160,11 +164,13 @@ export function StudioStage({
   pick?: PickRegion;
   reset?: number;
   live?: boolean;
+  camera?: Flow["camera"];
+  suspended?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null),
     viewer = useRef<CmfViewer | null>(null),
-    latest = useRef({ pick, view, lighting, diff, split });
-  latest.current = { pick, view, lighting, diff, split };
+    latest = useRef({ pick, view, lighting, diff, split, suspended });
+  latest.current = { pick, view, lighting, diff, split, suspended };
   const key = JSON.stringify(
     items.map((i) => [i.id, i.asset.manifest.sha256, i.hot?.region, live ? i.recipe : null, !!i.shield]),
   );
@@ -193,10 +199,20 @@ export function StudioStage({
             }
             const now = latest.current;
             viewer.current = v;
-            v.setView(now.view, { instant: true });
-            v.setLighting(now.lighting, { instant: true });
-            v.setComparison(now.split, now.diff);
-            v.restorePose(pose.current);
+            v.suspend(now.suspended);
+            if (
+              now.view !== view ||
+              now.lighting !== lighting ||
+              now.split !== null ||
+              now.diff ||
+              pose.current
+            )
+              v.batch(() => {
+                if (now.view !== view) v.setView(now.view, { instant: true });
+                if (now.lighting !== lighting) v.setLighting(now.lighting, { instant: true });
+                v.setComparison(now.split, now.diff);
+                v.restorePose(pose.current);
+              });
             setReady(key);
           })
           .catch((e) => {
@@ -214,6 +230,22 @@ export function StudioStage({
       }
     };
   }, [key]);
+  useEffect(() => {
+    viewer.current?.suspend(suspended);
+  }, [suspended]);
+  useEffect(() => {
+    const hostEl = host.current;
+    if (!hostEl || !camera) return;
+    const store = () => {
+      if (viewer.current) camera.current = viewer.current.capturePose();
+    };
+    hostEl.addEventListener("pointerup", store);
+    hostEl.addEventListener("wheel", store);
+    return () => {
+      hostEl.removeEventListener("pointerup", store);
+      hostEl.removeEventListener("wheel", store);
+    };
+  }, [camera]);
   useEffect(() => {
     viewer.current?.setView(view);
   }, [view, reset]);
@@ -233,8 +265,8 @@ export function StudioStage({
               type="button"
               key={it.id}
               className="pin-dot"
-              aria-label={"观察" + it.hot.label}
-              title={it.hot.label}
+              aria-label={uiText("观察" + it.hot.label)}
+              title={uiText(it.hot.label)}
               onClick={() => pick?.(i, it.hot!.region, 0, 0, it.hot!.id)}
             >
               <span className="pin-dot-plus" aria-hidden="true">
@@ -243,11 +275,11 @@ export function StudioStage({
             </button>
           ),
       )}
-      {(ready !== key || error) && (
+      {uiText((ready !== key || error) && (
         <span className="loading-note" role="status">
-          {error || "正在加载整鞋…"}
+          {uiText(error || "正在加载整鞋…")}
         </span>
-      )}
+      ))}
     </div>
   );
 }
@@ -290,19 +322,19 @@ export function ViewControls({
           magnification={1.12}
           distance={84}
           className="studio-dock-inner"
-          ariaLabel="视口机位"
+          ariaLabel={uiText("视口机位")}
         />
         <span className="bit-dock-divider" aria-hidden="true" />
         <label className="dock-light-picker">
           <Sun size={14} aria-hidden="true" />
           <select
-            aria-label="影棚灯光"
+            aria-label={uiText("影棚灯光")}
             value={flow.lighting}
             onChange={(e) => flow.setLighting(e.target.value as Flow["lighting"])}
           >
             {Object.entries(lightingNames).map(([id, label]) => (
               <option value={id} key={id}>
-                {label}
+                {uiText(label)}
               </option>
             ))}
           </select>
@@ -310,14 +342,9 @@ export function ViewControls({
         {onToggleHot && (
           <>
             <span className="bit-dock-divider" aria-hidden="true" />
-            <button
-              type="button"
-              className="dock-toggle-pill"
-              aria-pressed={!!hot}
-              onClick={onToggleHot}
-            >
+            <button type="button" className="dock-toggle-pill" aria-pressed={!!hot} onClick={onToggleHot}>
               <Crosshair size={13} aria-hidden="true" />
-              <span>折纸热点</span>
+              <span>{uiText("折纸热点")}</span>
             </button>
           </>
         )}
@@ -328,10 +355,18 @@ export function ViewControls({
 export function Swatches({ recipe }: { recipe: CmfVariant }) {
   return (
     <div className="swatch-line">
-      {Array.from(new Set(Object.values(recipe.assignments).map((a) => a.color)))
-        .slice(0, 7)
+      {Array.from(
+        new Set([
+          ...Object.values(recipe.foldColors ?? {}),
+          ...["upper.vamp", "midsole.shell", "midsole.folds", "midsole.bridge", "outsole.rubber"]
+            .map((k) => recipe.assignments[k]?.color)
+            .filter(Boolean),
+          ...Object.values(recipe.assignments).map((a) => a.color),
+        ]),
+      )
+        .slice(0, 5)
         .map((color) => (
-          <i key={color} title={color} style={{ backgroundColor: color }} />
+          <i key={color} title={uiText(color)} style={{ backgroundColor: color }} />
         ))}
     </div>
   );

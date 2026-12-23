@@ -1,3 +1,4 @@
+import { uiText } from "../../i18n.ts";
 import type React from "react";
 import { useId, useRef } from "react";
 import { EASE_EXPO, Flip, prefersReducedMotion, useGSAP } from "../../motion/gsapSetup.ts";
@@ -110,7 +111,7 @@ export function FlipTabs({
               />
             )}
             <span className="bit-flip-tab-content">
-              <span className="bit-flip-tab-label">{item.label}</span>
+              <span className="bit-flip-tab-label">{uiText(item.label)}</span>
               {item.badge !== undefined && item.badge !== null && (
                 <span className="bit-flip-tab-badge">{item.badge}</span>
               )}

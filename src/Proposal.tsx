@@ -1,3 +1,4 @@
+import { uiText, builtIn, getLanguage } from "./i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -9,15 +10,19 @@ import {
   EyeOff,
   Printer,
   FileSpreadsheet,
-  Presentation,
+  ListOrdered,
+  PencilLine,
   Pause,
   Play,
   X,
 } from "lucide-react";
+import { Drawer } from "./StudioControls.tsx";
+import { editionName, foldRows, foldRegion } from "./cmf/foldColors.ts";
 import { download } from "./files.ts";
-import { FOLD_NAMES, FINISHES, MATERIALS, shoeFold, type CmfView } from "./cmf/cmfProject.ts";
+import { LanguageButton } from "./WorkbenchShell.tsx";
+import { designName, FOLD_NAMES, FINISHES, MATERIALS, shoeFold, type CmfView } from "./cmf/cmfProject.ts";
 import { survey, type Candidate } from "./review.ts";
-import { ordered, plan, withPlan, leadCsv, sampleState, studio, tasks, type Plan } from "./portfolio.ts";
+import { pageNames, defaultBrief, ordered, plan, withPlan, leadCsv, sampleState, studio, tasks, type Plan } from "./portfolio.ts";
 import {
   sheet,
   StudioStage,
@@ -35,14 +40,12 @@ import {
   BlurText,
   DecryptedMetric,
   MagneticButton,
-  ShinyBadge,
-  SpotlightCard,
   StudioDock,
   type StudioDockItem,
 } from "./ui/bits/index.ts";
 type Page = Plan["pages"][number];
 type Shots = Record<string, string>;
-const label = (c: Candidate) => c.recipe.name + " · v" + (c.revision ?? 1);
+const label = (c: Candidate) => designName(c.recipe.name) + " · v" + (c.revision ?? 1);
 function materialName(r: Candidate["recipe"]["assignments"][string]) {
   return (
     MATERIALS[r.material].label +
@@ -111,10 +114,11 @@ function Slide({
   const picture = (key: string, items: Sheet[], v: CmfView) => (
     <div className="slide-image">
       {shots ? (
-        <img src={shots[key]} alt={page.title} />
+        <img src={shots[key]} alt={builtIn(page.title, pageNames)} />
       ) : (
         <StudioStage
           items={items}
+          suspended={flow.presenting && slideTrigger === undefined}
           lighting={flow.lighting}
           view={view ?? v}
           pick={(i) => {
@@ -129,25 +133,25 @@ function Slide({
     <article className={"slide6 page" + k}>
       <header>
         <b>SUPER A</b>
-        <span>折纸鞋履 · CMF 设计提案</span>
+        <span>{uiText("折纸鞋履 · CMF 设计提案")}</span>
         <span>
-          {String(pages.findIndex((x) => x.key === k) + 1).padStart(2, "0")} /{" "}
-          {String(pages.length).padStart(2, "0")}
+          {uiText(String(pages.findIndex((x) => x.key === k) + 1).padStart(2, "0"))} /{" "}
+          {uiText(String(pages.length).padStart(2, "0"))}
         </span>
       </header>
       {animateTitle ? (
-        <BlurText as="h2" text={page.title || "无标题"} triggerKey={slideTrigger ?? page.key} />
+        <BlurText as="h2" text={builtIn(page.title, pageNames) || uiText("无标题")} triggerKey={slideTrigger ?? page.key} />
       ) : (
-        <h2>{page.title}</h2>
+        <h2>{builtIn(page.title, pageNames)}</h2>
       )}
       <div className="slide-body">
         {k === 0 && (
           <>
             <div>
-              <h3>{name}</h3>
+              <h3>{uiText(name)}</h3>
               <h4>{label(active ?? c)}</h4>
               <Swatches recipe={(active ?? c).recipe} />
-              <p>{s.brief.goal}</p>
+              <p>{builtIn(s.brief.goal,[defaultBrief.goal])}</p>
             </div>
             {hero("cover", "oblique")}
           </>
@@ -155,18 +159,18 @@ function Slide({
         {k === 1 && (
           <>
             <div>
-              <h3>{s.brief.goal}</h3>
-              <h4>{s.brief.people}</h4>
-              <p>{s.brief.words}</p>
-              <p>安踏折纸创新设计研讨会整合纪要 · 2026.12.03</p>
-              <p>72 人定性调研，按提及人数统计，可重复提及。</p>
+              <h3>{builtIn(s.brief.goal,[defaultBrief.goal])}</h3>
+              <h4>{builtIn(s.brief.people,[defaultBrief.people])}</h4>
+              <p>{builtIn(s.brief.words,[defaultBrief.words])}</p>
+              <p>{uiText("安踏折纸创新设计研讨会整合纪要 · 2026.12.03")}</p>
+              <p>{uiText("72 人定性调研，按提及人数统计，可重复提及。")}</p>
             </div>
             <div>
               {survey.map(([t, n, d]) => (
                 <section key={t}>
-                  <b>{n} 人</b>
-                  <strong>{t}</strong>
-                  <p>{d}</p>
+                  <b>{n} {uiText("人")}</b>
+                  <strong>{uiText(t)}</strong>
+                  <p>{uiText(d)}</p>
                 </section>
               ))}
             </div>
@@ -179,17 +183,17 @@ function Slide({
               {forms.map((f) => (
                 <div key={f.key}>
                   <b>
-                    {f.label} · {strategies[f.key].aim}
+                    {uiText(f.label)} · {uiText(strategies[f.key].aim)}
                   </b>
                   <p>
-                    {strategies[f.key].focus}
-                    {f.key === "waterbomb" ? (flow.wide ? " · 1.12×" : " · 1.00×") : ""}
+                    {uiText(strategies[f.key].focus)}
+                    {uiText(f.key === "waterbomb" ? (flow.wide ? " · 1.12×" : " · 1.00×") : "")}
                   </p>
                 </div>
               ))}
             </div>
             <p>
-              石墨灰同色对照　/　{name}　{p.reason || spec?.reason || "独立实验装配，三款 GH 仅作造型参照。"}
+              {uiText("石墨灰同色对照 /")}　{uiText(name)}　{p.reason && p.reason !== spec?.reason ? p.reason : uiText(spec?.reason || "独立实验装配，三款 GH 仅作造型参照。")}
             </p>
           </>
         )}
@@ -197,11 +201,11 @@ function Slide({
           <>
             {hero("feature", spec?.view ?? "detail")}
             <div>
-              <h3>{spec?.focus ?? "实验中底"}</h3>
-              <h4>{spec?.words}</h4>
-              <p>{spec?.color ?? "从分区用色与织纹衔接观察结构层次。"}</p>
-              <p>{spec?.upper}</p>
-              <p>{spec?.risk}</p>
+              <h3>{uiText(spec?.focus ?? "实验中底")}</h3>
+              <h4>{uiText(spec?.words)}</h4>
+              <p>{uiText(spec?.color ?? "从分区用色与织纹衔接观察结构层次。")}</p>
+              <p>{uiText(spec?.upper)}</p>
+              <p>{uiText(spec?.risk)}</p>
             </div>
           </>
         )}
@@ -217,15 +221,15 @@ function Slide({
                 <div key={x.id}>
                   <Swatches recipe={x.recipe} />
                   <b>
-                    {x.id === p.primary ? "主推　" : x.id === p.alternate ? "备选　" : ""}
+                    {uiText(x.id === p.primary ? "主推　" : x.id === p.alternate ? "备选　" : "")}
                     {label(x)}
                   </b>
                   <p>
                     {s.notes[x.id]?.reason?.slice(0, 40) ||
                       s.notes[x.id]?.pros?.slice(0, 40) ||
-                      materialName(
+                      uiText(materialName(
                         x.recipe.assignments["midsole.folds"] ?? Object.values(x.recipe.assignments)[0],
-                      )}
+                      ))}
                   </p>
                 </div>
               ))}
@@ -241,10 +245,7 @@ function Slide({
             <div>
               <h3>{label(active ?? c)}</h3>
               <p>
-                {(s.notes[(active ?? c).id]?.reason || p.reason || spec?.reason || s.brief.words).slice(
-                  0,
-                  115,
-                )}
+                {s.notes[(active ?? c).id]?.reason?.slice(0,115) || builtIn(p.reason || spec?.reason || s.brief.words, [spec?.reason ?? "", defaultBrief.words]).slice(0,115)}
               </p>
               <p>{s.notes[(active ?? c).id]?.pros?.slice(0, 80)}</p>
               <Swatches recipe={(active ?? c).recipe} />
@@ -255,42 +256,51 @@ function Slide({
           <>
             <div>
               <Swatches recipe={r} />
-              <h3>{name}</h3>
+              <h3>{uiText(name)}</h3>
               <p>{title}</p>
               <p>
-                {r.bridge?.enabled
+                {uiText(r.bridge?.enabled
                   ? "A 桥折面 " + (r.bridge.facetIndex + 1) + " · " + r.bridge.color
-                  : "常规折面配色"}
+                  : r.foldColors
+                    ? "过渡折面局部分色"
+                    : "常规折面配色")}
               </p>
-              <p>{c.review.shield ? "防尘膜候选" : "未启用防尘膜"}</p>
-              <p>屏幕颜色仅供预览，最终以实物样板为准。</p>
+              <p>{uiText(c.review.shield ? "防尘膜候选" : "未启用防尘膜")}</p>
+              <p>{uiText("屏幕颜色仅供预览，最终以实物样板为准。")}</p>
             </div>
             <table>
               <thead>
                 <tr>
-                  <th>分区</th>
-                  <th>色值</th>
-                  <th>材料与工艺</th>
-                  <th>样号 / 状态</th>
+                  <th>{uiText("分区")}</th>
+                  <th>{uiText("色值")}</th>
+                  <th>{uiText("材料与工艺")}</th>
+                  <th>{uiText("样号 / 状态")}</th>
                 </tr>
               </thead>
               <tbody>
-                {m.regions.map((f) => {
-                  const a = r.assignments[f.id];
-                  return (
-                    <tr key={f.id}>
-                      <td>{f.label}</td>
-                      <td>
-                        <i style={{ background: a.color }} />
-                        {a.color}
-                      </td>
-                      <td>{materialName(a)}</td>
-                      <td>
-                        {a.sampleId} {sampleState(a)}
-                      </td>
-                    </tr>
-                  );
-                })}
+                {m.regions
+                  .flatMap((f) => {
+                    const rows = f.id === foldRegion ? foldRows(m, r) : [];
+                    return rows.length
+                      ? rows.map((z) => ({ id: f.id, key: z.id, label: z.name, color: z.color }))
+                      : [{ id: f.id, key: f.id, label: f.label, color: r.assignments[f.id].color }];
+                  })
+                  .map((f) => {
+                    const a = { ...r.assignments[f.id], color: f.color };
+                    return (
+                      <tr key={f.key}>
+                        <td>{uiText(f.label)}</td>
+                        <td>
+                          <i style={{ background: a.color }} />
+                          {uiText(a.color)}
+                        </td>
+                        <td>{uiText(materialName(a))}</td>
+                        <td>
+                          {a.sampleId} {uiText(sampleState(a))}
+                        </td>
+                      </tr>
+                    );
+                  })}
               </tbody>
             </table>
           </>
@@ -298,31 +308,31 @@ function Slide({
         {k === 7 && (
           <>
             <div>
-              <h3>{p.primary ? "主推 · " + title : "待评审"}</h3>
-              <p>{n?.feedback?.slice(0, 90) || "等待甲方反馈"}</p>
-              <p>{n?.risk?.slice(0, 90) || spec?.risk}</p>
+              <h3>{p.primary ? uiText("主推 ·") + " " + title : uiText("待评审")}</h3>
+              <p>{n?.feedback?.slice(0, 90) || uiText("等待甲方反馈")}</p>
+              <p>{n?.risk?.slice(0, 90) || uiText(spec?.risk)}</p>
               <h4>
-                已验证　{t.filter((x) => x.status === "已验证").length} / {t.length}
+                {uiText("已验证")}　{t.filter((x) => x.status === "已验证").length} / {t.length}
               </h4>
             </div>
             <table>
               <thead>
                 <tr>
-                  <th>打样事项</th>
-                  <th>进度</th>
-                  <th>负责人</th>
-                  <th>样号</th>
-                  <th>日期</th>
+                  <th>{uiText("打样事项")}</th>
+                  <th>{uiText("进度")}</th>
+                  <th>{uiText("负责人")}</th>
+                  <th>{uiText("样号")}</th>
+                  <th>{uiText("日期")}</th>
                 </tr>
               </thead>
               <tbody>
                 {t.map((x) => (
                   <tr key={x.label}>
-                    <td>{x.label}</td>
-                    <td>{x.status}</td>
-                    <td>{x.owner || "待分配"}</td>
+                    <td>{uiText(x.label)}</td>
+                    <td>{uiText(x.status)}</td>
+                    <td>{x.owner || uiText("待分配")}</td>
                     <td>{x.sample || "—"}</td>
-                    <td>{x.date || "—"}</td>
+                    <td>{uiText(x.date || "—")}</td>
                   </tr>
                 ))}
               </tbody>
@@ -333,9 +343,10 @@ function Slide({
       <p className="slide-copy">{page.copy}</p>
       <footer>
         <span>
-          {m.revision}　/　{label(active ?? c)}　{!p.primary ? " · 待指定主推" : ""}
+          {uiText(m.revision)}　/　{label(active ?? c)}　{uiText("/ 鞋面")} {uiText(editionName((active ?? c).recipe))}　
+          {uiText(!p.primary ? " · 待指定主推" : "")}
         </span>
-        <span>{(active ?? c).id}</span>
+        <span>{uiText((active ?? c).id)}</span>
       </footer>
     </article>
   );
@@ -349,6 +360,7 @@ async function capture(props: StudioProps, alive: () => boolean) {
     { list, c, spec, pages } = content(props);
   const shots: Shots = {};
   const host = document.createElement("div");
+  host.className = "sa-print-capture";
   host.style.cssText =
     "position:fixed;left:-4000px;top:0;pointer-events:none;width:2048px;height:1120px;opacity:0";
   document.body.append(host);
@@ -361,8 +373,8 @@ async function capture(props: StudioProps, alive: () => boolean) {
     if (!viewer) throw Error("无法生成提案画面");
     try {
       for (const [, id, view] of use) {
-        viewer.setView(view, { instant: true });
-        shots[id] = viewer.snapshot();
+        if (!alive()) return;
+        shots[id] = viewer.snapshotAt(view);
         await new Promise((r) => setTimeout(r, 10));
       }
     } finally {
@@ -395,7 +407,8 @@ export function Delivery(props: StudioProps) {
     bindings: { flow, setNotice },
     project,
   } = props;
-  const { p, pages, c, sha, list } = content(props);
+  const { p, pages, c, sha } = content(props);
+  const [drawer, setDrawer] = useState<"order" | "copy">();
   const patch = (data: Partial<Plan>) => flow.setBook((b) => withPlan(b, sha, data));
   const [key, setKey] = useState(pages[0].key),
     [printing, setPrinting] = useState(false);
@@ -422,7 +435,12 @@ export function Delivery(props: StudioProps) {
       .then(() => {
         if (!stop) window.print();
       })
-      .catch(() => setNotice({ text: "提案画面无法解码，请重新生成。", error: true }))
+      .catch(() => {
+        if (!stop) {
+          setPrint(undefined);
+          setNotice({ text: "提案画面无法解码，请重新生成。", error: true });
+        }
+      })
       .finally(() => {
         if (!stop) setPrinting(false);
       });
@@ -440,6 +458,8 @@ export function Delivery(props: StudioProps) {
     patch({ pages: next });
   }
   async function pdf() {
+    if (printing) return;
+    setNotice(null);
     setPrinting(true);
     try {
       const shots = await capture(props, () => alive.current);
@@ -449,113 +469,152 @@ export function Delivery(props: StudioProps) {
       setNotice({ text: String(e), error: true });
     }
   }
+  const prev = p.pages
+    .slice(0, idx)
+    .reverse()
+    .find((x) => !x.hidden);
+  const next = p.pages.slice(idx + 1).find((x) => !x.hidden);
+  useEffect(() => {
+    if (drawer || flow.presenting || printing) return;
+    const navigate = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[open]")) return;
+      if (event.key === "ArrowLeft" && prev) setKey(prev.key);
+      if (event.key === "ArrowRight" && next) setKey(next.key);
+    };
+    window.addEventListener("keydown", navigate);
+    return () => window.removeEventListener("keydown", navigate);
+  }, [drawer, flow.presenting, printing, prev, next]);
   if (!c) return null;
   return (
-    <section className="delivery6" inert={printing}>
-      <aside className="delivery-aside">
-        <div className="delivery-aside-head">
-          <h3>提案编排</h3>
-          <span className="delivery-page-count">
-            <DecryptedMetric value={pages.length} decimals={0} suffix=" 页" />
-          </span>
+    <section className="sa-scene sa-delivery" aria-busy={printing}>
+      <div className="sa-sheet">
+        <div className="sa-turn">
+          <button aria-label={uiText("上一页")} disabled={!prev} onClick={() => prev && setKey(prev.key)}>
+            <ChevronLeft />
+          </button>
+          <button aria-label={uiText("下一页")} disabled={!next} onClick={() => next && setKey(next.key)}>
+            <ChevronRight />
+          </button>
         </div>
-        <div className="delivery-slide-list">
-          {p.pages.map((x, i) => (
+        <Slide props={props} page={page} />
+        {page.hidden && <strong>{uiText("已隐藏，演示与打印会跳过本页")}</strong>}
+      </div>
+      <div className="sa-bottom" inert={printing}>
+        <div className="sa-lens">
+          <button onClick={() => setDrawer("order")}>
+            <ListOrdered size={18} />
+            {uiText("页面编排")}
+          </button>
+          <button onClick={() => setDrawer("copy")}>
+            <PencilLine size={16} />
+            {uiText("编辑本页")}
+          </button>
+        </div>
+        <div className="sa-pager">
+          {pages.map((x, i) => (
             <button
-              type="button"
               key={x.key}
-              className="delivery-slide-item"
+              title={builtIn(x.title, pageNames)}
+              aria-label={uiText(`第 ${i + 1} 页 ${x.title}`)}
               aria-pressed={x.key === key}
-              data-hidden={x.hidden}
               onClick={() => setKey(x.key)}
-            >
-              <span className="delivery-slide-idx">{x.hidden ? "隐藏" : String(i + 1).padStart(2, "0")}</span>
-              <span className="delivery-slide-name">{x.title || "无标题"}</span>
-            </button>
+            />
           ))}
         </div>
-        <div className="delivery-order-bar">
-          <button type="button" disabled={!idx} aria-label="上移" onClick={() => move(-1)}>
-            <ArrowUp size={14} />
-            上移
-          </button>
-          <button type="button" disabled={idx === 7} aria-label="下移" onClick={() => move(1)}>
-            <ArrowDown size={14} />
-            下移
-          </button>
-          <button
-            type="button"
-            disabled={pages.length === 1 && !page.hidden}
-            onClick={() => change({ hidden: !page.hidden })}
-          >
-            {page.hidden ? <Eye size={14} /> : <EyeOff size={14} />}
-            {page.hidden ? "显示" : "隐藏"}
-          </button>
-        </div>
-      </aside>
-      <div className="proposal-board">
-        <header>
-          <div className="proposal-status-meta">
-            <ShinyBadge active={Boolean(p.primary)}>{p.primary ? "主推" : "预览"}</ShinyBadge>
-            <b>{label(c)}</b>
-            <span className="proposal-series-count">{list.length} 套方向</span>
-          </div>
-          <div className="proposal-board-actions">
-            {!p.primary ? (
-              <MagneticButton variant="outline" className="outline6" onClick={() => flow.go(5)}>
-                去指定主推
-              </MagneticButton>
-            ) : (
-              <>
-                <MagneticButton
-                  variant="outline"
-                  className="outline6"
-                  onClick={() =>
-                    download(
-                      "SUPER-A-" + c.id + "-v" + (c.revision ?? 1) + ".csv",
-                      leadCsv(project, flow.book),
-                      "text/csv;charset=utf-8",
-                    )
-                  }
-                >
-                  <FileSpreadsheet size={14} />
-                  主推用料表
-                </MagneticButton>
-                <MagneticButton variant="outline" className="outline6" onClick={pdf} disabled={printing}>
-                  <Printer size={14} />
-                  {printing ? "生成高清图…" : "打印 / PDF"}
-                </MagneticButton>
-              </>
-            )}
-            <MagneticButton variant="primary" className="cta6" onClick={flow.present}>
-              <Presentation size={15} />
-              演示
-            </MagneticButton>
-          </div>
-        </header>
-        <div className="board-slide">
-          <SpotlightCard className="delivery-slide-frame" active>
-            <AnimatedPanel direction="fade" duration={0.3} triggerKey={page.key} className="delivery-slide-anim">
-              <Slide props={props} page={page} />
-            </AnimatedPanel>
-          </SpotlightCard>
-        </div>
-        <div className="copy-editor copy-editor-dock">
-          <label>
-            <span>页面标题</span>
-            <input value={page.title} maxLength={30} onChange={(e) => change({ title: e.target.value })} />
-          </label>
-          <label>
-            <span>本页文案</span>
-            <input
-              placeholder="补充提案说明"
-              maxLength={74}
-              value={page.copy}
-              onChange={(e) => change({ copy: e.target.value })}
-            />
-          </label>
+        <div className="sa-end">
+          {p.primary ? (
+            <>
+              <button
+                onClick={() =>
+                  download(
+                    "SUPER-A-" + c.id + "-v" + (c.revision ?? 1) + ".csv",
+                    leadCsv(project, flow.book, getLanguage()),
+                    "text/csv;charset=utf-8",
+                  )
+                }
+              >
+                <FileSpreadsheet size={18} />
+                {uiText("主推用料表")}
+              </button>
+              <button className="sa-primary" onClick={pdf}>
+                <Printer size={17} />
+                {uiText(printing ? "生成高清图…" : "打印 / PDF")}
+              </button>
+            </>
+          ) : (
+            <button className="sa-primary" onClick={() => flow.go(5)}>
+              {uiText("去指定主推")}
+              <ChevronRight size={16} />
+            </button>
+          )}
         </div>
       </div>
+      {drawer === "order" && (
+        <Drawer title={uiText("页面编排")} side="left" close={() => setDrawer(undefined)}>
+          <aside className="delivery-aside">
+            <div className="delivery-aside-head">
+              <h3>{uiText("提案编排")}</h3>
+              <span className="delivery-page-count">
+                <DecryptedMetric value={pages.length} decimals={0} suffix={uiText(" 页")} />
+              </span>
+            </div>
+            <div className="delivery-slide-list">
+              {p.pages.map((x, i) => (
+                <button
+                  type="button"
+                  key={x.key}
+                  className="delivery-slide-item"
+                  aria-pressed={x.key === key}
+                  data-hidden={x.hidden}
+                  onClick={() => setKey(x.key)}
+                >
+                  <span className="delivery-slide-idx">
+                    {uiText(x.hidden ? "隐藏" : String(i + 1).padStart(2, "0"))}
+                  </span>
+                  <span className="delivery-slide-name">{builtIn(x.title, pageNames) || uiText("无标题")}</span>
+                </button>
+              ))}
+            </div>
+            <div className="delivery-order-bar">
+              <button type="button" disabled={!idx} aria-label={uiText("上移")} onClick={() => move(-1)}>
+                <ArrowUp size={14} />
+                {uiText("上移")}
+              </button>
+              <button type="button" disabled={idx === 7} aria-label={uiText("下移")} onClick={() => move(1)}>
+                <ArrowDown size={14} />
+                {uiText("下移")}
+              </button>
+              <button
+                type="button"
+                disabled={pages.length === 1 && !page.hidden}
+                onClick={() => change({ hidden: !page.hidden })}
+              >
+                {page.hidden ? <Eye size={14} /> : <EyeOff size={14} />}
+                {uiText(page.hidden ? "显示" : "隐藏")}
+              </button>
+            </div>
+          </aside>
+        </Drawer>
+      )}
+      {drawer === "copy" && (
+        <Drawer title={uiText("编辑本页")} side="left" close={() => setDrawer(undefined)}>
+          <div className="copy-editor">
+            <label>
+              <span>{uiText("页面标题")}</span>
+              <input value={builtIn(page.title,pageNames)} maxLength={30} onChange={(e) => change({ title: e.target.value })} />
+            </label>
+            <label>
+              <span>{uiText("本页文案")}</span>
+              <input
+                placeholder={uiText("补充提案说明")}
+                maxLength={74}
+                value={page.copy}
+                onChange={(e) => change({ copy: e.target.value })}
+              />
+            </label>
+          </div>
+        </Drawer>
+      )}
       {print &&
         createPortal(
           <div className="print6">
@@ -695,17 +754,17 @@ export function PresentationDeck(props: StudioProps & { slide: number; setSlide:
           />
         </AnimatedPanel>
       </div>
-      <nav className="presentation-dock" aria-label="演示控制">
+      <nav className="presentation-dock" aria-label={uiText("演示控制")}>
         <StudioDock
           items={dockItems}
           magnification={1.12}
           distance={84}
           className="studio-dock-inner"
-          ariaLabel="演示翻页与播放"
+          ariaLabel={uiText("演示翻页与播放")}
         />
         <span className="bit-dock-divider" aria-hidden="true" />
         <select
-          aria-label="提案页"
+          aria-label={uiText("提案页")}
           value={slide}
           onChange={(e) => {
             play(false);
@@ -714,30 +773,30 @@ export function PresentationDeck(props: StudioProps & { slide: number; setSlide:
         >
           {pages.map((x, i) => (
             <option key={x.key} value={i}>
-              {i + 1} · {x.title}
+              {i + 1} · {builtIn(x.title, pageNames)}
             </option>
           ))}
         </select>
         {![1, 6, 7].includes(page.key) && (
           <select
-            aria-label="演示机位"
+            aria-label={uiText("演示机位")}
             value={view ?? ""}
             onChange={(e) => {
               play(false);
               setView((e.target.value as CmfView) || undefined);
             }}
           >
-            <option value="">默认机位</option>
+            <option value="">{uiText("默认机位")}</option>
             {views.map(([v, t]) => (
               <option key={v} value={v}>
-                {t}
+                {uiText(t)}
               </option>
             ))}
           </select>
         )}
         {[0, 3, 5].includes(page.key) && (
           <select
-            aria-label="演示方案"
+            aria-label={uiText("演示方案")}
             value={id || list[0]?.id}
             onChange={(e) => {
               play(false);
@@ -752,9 +811,10 @@ export function PresentationDeck(props: StudioProps & { slide: number; setSlide:
           </select>
         )}
         <span className="bit-dock-divider" aria-hidden="true" />
+        <LanguageButton />
         <MagneticButton variant="outline" className="presentation-exit-btn" onClick={flow.exitPresentation}>
           <X size={15} />
-          退出
+          {uiText("退出")}
         </MagneticButton>
       </nav>
     </div>

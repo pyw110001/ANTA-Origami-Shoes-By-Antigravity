@@ -1,3 +1,4 @@
+import {displayLabel, type Language} from "./i18n.ts";
 import {
   newCmfProject,
   applyPalettePreset,
@@ -10,6 +11,7 @@ import {
 } from "./cmf/cmfProject.ts";
 import { draftKey, emptyReview, type Book, type Candidate } from "./review.ts";
 
+import {foldZones, studioEdition} from "./cmf/foldColors.ts";
 export const dimensions = [
   "通勤质感与整体协调",
   "折纸辨识与品牌语言",
@@ -59,14 +61,15 @@ export interface Studio {
   plans: Record<string, Plan>;
   notes: Record<string, Notes>;
 }
-export function studio(book: Book): Studio {
-  return (
-    book.studio ?? {
-      brief: {
+export const defaultBrief = {
         goal: "高端通勤 · 兼顾轻跑",
         people: "重视日常穿搭与轻运动的城市通勤者",
         words: "低调质感、折纸辨识、易于打理",
-      },
+};
+export function studio(book: Book): Studio {
+  return (
+    book.studio ?? {
+      brief: {...defaultBrief},
       plans: {},
       notes: {},
     }
@@ -147,6 +150,7 @@ export function template(p: CmfProject, i: number): CmfVariant {
     }),
   );
   return {
+    ...(foldZones(p.asset.manifest).length ? {detailEdition:studioEdition}:{}),
     name: templates[i],
     series: "template-" + i,
     assignments,
@@ -211,6 +215,8 @@ export function freeze(
         r.patternRecipe,
         r.tasks,
         r.bridge,
+        r.detailEdition,
+        r.foldColors && Object.entries(r.foldColors).sort(),
         t.reason,
         t.risks,
         t.notes,
@@ -269,7 +275,7 @@ export function tasks(r: CmfVariant, shield: boolean) {
 export function sampleState(a: CmfVariant["assignments"][string]) {
   return a.recheck ? "待复核" : a.sampleId ? "已关联样板" : "虚拟预览";
 }
-export function leadCsv(p: CmfProject, book: Book) {
+export function leadCsv(p: CmfProject, book: Book, language:Language = "zh") {
   const sha = p.asset.manifest.sha256,
     c = ordered(book, sha, true)[0];
   if (!c || c.id !== plan(book, sha).primary) throw Error("请先指定本鞋型的主推版本");
@@ -277,6 +283,7 @@ export function leadCsv(p: CmfProject, book: Book) {
   return cmfMaterialsCsv(
     { ...p, variants: { ...p.variants, [c.variant]: c.recipe } },
     {
+      language,
       role: "主推",
       headers: ["候选编号", "配方版本", "样板状态", "A 桥点色", "防尘膜候选", "打样进度", "鞋面纹理配方"],
       values: (_, id) => [
@@ -286,7 +293,7 @@ export function leadCsv(p: CmfProject, book: Book) {
         id === "midsole.bridge" && b?.enabled ? b.color + " / " + (b.facetIndex + 1) : "",
         c.review.shield ? "启用" : "关闭",
         tasks(c.recipe, c.review.shield)
-          .map((t) => [t.label, t.status, t.owner, t.sample, t.date, t.record].filter(Boolean).join(" "))
+          .map((t) => [displayLabel(t.label, language), displayLabel(t.status, language), t.owner, t.sample, t.date, t.record].filter(Boolean).join(" "))
           .join(" / "),
         id.startsWith("upper.") ? JSON.stringify(c.recipe.patternRecipe) : "",
       ],

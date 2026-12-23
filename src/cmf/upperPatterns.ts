@@ -52,7 +52,7 @@ const PATTERN_INDEX: Readonly<Record<UpperPatternId, number>> = {
   "minimal-knit": 4,
 };
 
-const PBR_TEXTURE_CACHE = new Map<MaterialPreset, PbrTextureSet>();
+const PBR_TEXTURE_CACHE = new Map<string, PbrTextureSet>();
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -122,7 +122,7 @@ function makeTexture(
   return tex;
 }
 
-function generatePbrSet(preset: MaterialPreset): PbrTextureSet {
+function generatePbrSet(preset: MaterialPreset, refined: boolean): PbrTextureSet {
   const size = preset === "film" ? 256 : 512;
   const count = size * size;
   const height = new Float32Array(count);
@@ -204,14 +204,15 @@ function generatePbrSet(preset: MaterialPreset): PbrTextureSet {
         const un = x / size;
         const ux = un * TAU;
 
-        const diagA = 0.5 + 0.5 * Math.cos(cells * (ux + 0.65 * vy));
-        const diagB = 0.5 + 0.5 * Math.cos(cells * (ux - 0.65 * vy) + 0.6 * Math.sin(cells * vy));
+        const diagonal=refined ? 3 : cells*.65;
+        const diagA = 0.5 + 0.5 * Math.cos(cells * ux + diagonal * vy);
+        const diagB = 0.5 + 0.5 * Math.cos(cells * ux - diagonal * vy + 0.6 * Math.sin(cells * vy));
         const knitV = 0.5 + 0.5 * Math.cos(cells * 2 * ux + 1.15 * Math.cos(cells * vy));
         const microPore = smoothstep(0.06, 0.24, Math.max(diagA, diagB));
         const strand = 0.5 + 0.5 * Math.cos(28 * ux - 16 * vy);
 
         const h = clamp01(0.18 + microPore * (0.44 + 0.24 * knitV + 0.10 * diagA + 0.06 * strand));
-        const alb = clamp01(0.56 + microPore * (0.31 + 0.11 * diagA + 0.04 * strand));
+        const alb = clamp01(refined ? 0.40 + microPore * (0.37 + 0.09 * diagA + 0.10 * knitV + 0.05 * strand) : 0.56 + microPore * (0.31 + 0.11 * diagA + 0.04 * strand));
         const rough = clamp01(0.96 - microPore * (0.12 + 0.14 * knitV));
 
         const p = y * size + x;
@@ -353,7 +354,7 @@ function generatePbrSet(preset: MaterialPreset): PbrTextureSet {
         const microCell = 0.5 + 0.5 * Math.sin(24 * ux + Math.sin(18 * vy)) * Math.cos(22 * vy - Math.cos(16 * ux));
 
         const h = clamp01(0.32 + 0.42 * seam + 0.16 * dome + 0.08 * microCell);
-        const alb = clamp01(0.90 + 0.07 * seam + 0.03 * microCell);
+        const alb = clamp01(refined ? 0.91 + 0.055 * seam + 0.035 * microCell : 0.90 + 0.07 * seam + 0.03 * microCell);
         const rough = clamp01(0.94 - 0.18 * seam - 0.06 * dome);
 
         const p = y * size + x;
@@ -451,11 +452,12 @@ function cloneTexture(base: DataTexture): DataTexture {
   return clone;
 }
 
-export function getPbrTextureSet(preset: MaterialPreset): PbrTextureSet {
-  let cached = PBR_TEXTURE_CACHE.get(preset);
+export function getPbrTextureSet(preset: MaterialPreset, refined=false): PbrTextureSet {
+  const key=refined && (preset==="fineKnit"||preset==="foam") ? preset+"-studio" : preset;
+  let cached = PBR_TEXTURE_CACHE.get(key);
   if (!cached) {
-    cached = generatePbrSet(preset);
-    PBR_TEXTURE_CACHE.set(preset, cached);
+    cached = generatePbrSet(preset,refined);
+    PBR_TEXTURE_CACHE.set(key, cached);
   }
   return {
     albedo: cloneTexture(cached.albedo),

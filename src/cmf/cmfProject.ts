@@ -1,3 +1,5 @@
+import {displayLabel, type Language} from "../i18n.ts";
+import { foldRows, validateDetails, foldRegion, type studioEdition } from "./foldColors.ts";
 export const CMF_FORMAT = "water-bomb-cmf";
 export const CMF_ASSET_FORMAT = "water-bomb-cmf-asset";
 export const MAX_CMF_GLB_BYTES = 16 * 1024 * 1024;
@@ -180,6 +182,8 @@ export function clonePatternRecipe(recipe: CmfPatternRecipe): CmfPatternRecipe {
 export const taskStates = ["待确认","已送样","已验证","需修改"] as const;
 export type TrialTask = { status: typeof taskStates[number]; owner:string; sample:string; date:string; record:string };
 export interface CmfVariant {
+  foldColors?:Record<string,string>;
+  detailEdition?:typeof studioEdition;
   series?: string;
   bridge?: BridgeFacetAccentOptions;
   tasks?: Record<string,TrialTask>;
@@ -1329,11 +1333,13 @@ export function reviseRecipe(prev:CmfVariant,next:CmfVariant,shieldChanged=false
  const assignments={...next.assignments};
  const pattern=JSON.stringify(prev.patternRecipe)!==JSON.stringify(next.patternRecipe);
  const bridge=JSON.stringify(prev.bridge)!==JSON.stringify(next.bridge);
- let changed=pattern||bridge||shieldChanged;
+ const split=JSON.stringify(prev.foldColors)!==JSON.stringify(next.foldColors);
+ const detail=prev.detailEdition!==next.detailEdition;
+ let changed=pattern||bridge||shieldChanged||split||detail;
  for(const [id,a] of Object.entries(assignments)){
    const before=prev.assignments[id];
    if(!before)continue;
-   const visual=appearance(before)!==appearance(a)||(pattern&&id.startsWith("upper."))||(bridge&&id==="midsole.bridge")||(shieldChanged&&id.startsWith("midsole."));
+   const visual=(split&&id===foldRegion)||(detail&&id.startsWith('upper.'))||appearance(before)!==appearance(a)||(pattern&&id.startsWith("upper."))||(bridge&&id==="midsole.bridge")||(shieldChanged&&id.startsWith("midsole."));
    if(visual&&(a.sampleId||a.materialCode)) assignments[id]={...a,recheck:true};
    changed ||= visual || a.sampleId!==before.sampleId;
  }
@@ -1580,6 +1586,7 @@ export function readCmfProject(value: unknown): CmfProject {
     }
     return {
       ...readExtensions(variant),
+      ...validateDetails(manifest,variant),
       name: text(variant.name, "方案名称", 40),
       assignments: Object.fromEntries(manifest.regions.map(region => [
         region.id, readAssignment(Object.hasOwn(assignments, region.id) ? assignments[region.id] : null, region),
@@ -1617,11 +1624,17 @@ export function writeCmfProject(project: CmfProject): string {
   return JSON.stringify(project, null, 2) + "\n";
 }
 
+const stockNames = new Set<string>(["石墨通勤","暖砂都市","雾橄榄","新方向", "方案 A", "方案 B",
+  ...CMF_PALETTE_PRESETS.flatMap(p=>[p.name,p.shortName])]);
+export function designName(name:string, language?:Language) {
+  return stockNames.has(name) ? displayLabel(name,language) : name;
+}
+
 export function variantTitle(project: CmfProject, variant: VariantId): string {
   return project.variants[variant].name.trim() || "方案 " + variant;
 }
 
-export function cmfMaterialsCsv(project: CmfProject, extra?: {role?:string;headers:string[]; values:(id:VariantId,region:string)=>string[]}, ids:readonly VariantId[]=VARIANT_IDS): string {
+export function cmfMaterialsCsv(project: CmfProject, extra?: {language?:Language;role?:string;headers:string[]; values:(id:VariantId,region:string)=>string[]}, ids:readonly VariantId[]=VARIANT_IDS): string {
   const { manifest } = project.asset;
   const assembly = manifest.assembly;
   const headers = [
@@ -1630,12 +1643,16 @@ export function cmfMaterialsCsv(project: CmfProject, extra?: {role?:string;heade
   ];
   if (assembly) headers.push("鞋底版号", "鞋面版号", "鞋身分区", "织纹方向_deg", "织纹凹凸",
     "覆膜", "覆膜罩色_sRGB", "罩色强度", "覆膜光泽", "胶印", "胶印颜色_sRGB", "胶印光泽", "胶印凸感");
+  headers.push("鞋面展示版","局部编号","配色范围");
   if(extra) headers.push(...extra.headers);
-  const rows = ids.flatMap(id => manifest.regions.map(region => {
-    const assignment = project.variants[id].assignments[region.id];
+  const rows = ids.flatMap(id => manifest.regions.flatMap(region => {
+    const variant=project.variants[id];
+    const details=region.id===foldRegion?foldRows(manifest,variant):[];
+    return (details.length?details:[undefined]).map(part=>{
+    const assignment=variant.assignments[region.id];
     const finish = FINISHES[assignment.finish];
     const row = [extra?.role??id, variantTitle(project, id), manifest.revision, manifest.sha256, manifest.source.file,
-      manifest.source.variant, manifest.source.displacementMm, region.id, region.label, assignment.color,
+      manifest.source.variant, manifest.source.displacementMm, region.id, part?.name??region.label, part?.color??assignment.color,
       MATERIALS[assignment.material].label, assignment.repeatMm, finish.label, finish.roughness,
       assignment.materialCode, assignment.process, assignment.sampleId];
     const { knit, film, print } = assignment;
@@ -1643,10 +1660,22 @@ export function cmfMaterialsCsv(project: CmfProject, extra?: {role?:string;heade
       knit?.directionDeg ?? "", knit?.relief ?? "",
       film ? (film.enabled ? "启用" : "关闭") : "", film?.tint ?? "", film?.strength ?? "", film?.gloss ?? "",
       print ? (print.enabled ? "启用" : "关闭") : "", print?.color ?? "", print?.gloss ?? "", print?.relief ?? "");
+    row.push(variant.detailEdition??'original',part?.id??'',part?(part.local?'独立色':'联动'):'整区');
     if(extra) row.push(...extra.values(id,region.id));
     return row;
+    });
   }));
-  return "\ufeff" + [headers, ...rows].map(row => row.map(value => {
+  const language=extra?.language??"zh";
+  const labels = new Set(["方案","结构源方案","部位","预览材质","表面效果","鞋身分区","覆膜","胶印","配色范围","来源","力学依据","决策","样板状态","防尘膜","防尘膜候选"]);
+  const switches = new Set(["覆膜","胶印","防尘膜","防尘膜候选"]);
+  // Never translate identifiers, sample numbers, project notes or process descriptions.
+  return "\ufeff" + [headers, ...rows].map((row,index) => row.map((raw,col) => {
+    const value = typeof raw !== "string" ? raw
+      : index === 0 ? displayLabel(raw, language)
+      : language === "en" && switches.has(headers[col]) && (raw === "启用" || raw === "关闭") ? (raw === "启用" ? "On" : "Off")
+      : labels.has(headers[col]) ? displayLabel(raw, language)
+      : col === 1 ? designName(raw, language)
+      : raw;
     const cell = typeof value === "string" && /^\s*[=+\-@]/.test(value) ? "'" + value : String(value);
     return '"' + cell.replaceAll('"', '""') + '"';
   }).join(",")).join("\r\n") + "\r\n";

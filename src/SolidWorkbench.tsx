@@ -1,3 +1,4 @@
+import { uiText } from "./i18n.ts";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, RefreshCw } from "lucide-react";
 import { AtsslDashboard } from "./components/AtsslDashboard.tsx";
@@ -602,7 +603,7 @@ export function SolidWorkbench({
     >
       <Viewport
         frame={frame}
-        title={sample ? "Block 试样" : "块状鞋底"}
+        title={uiText(sample ? "Block 试样" : "块状鞋底")}
         subtitle={
           sample
             ? REGION_NAME[block.region] + SIDE_NAME[block.side] + " · " + block.id
@@ -640,18 +641,18 @@ export function SolidWorkbench({
             : []),
         ]}
       />
-      <aside ref={inspectorRef} className="inspector solid-inspector" aria-label="参数与结果">
+      <aside ref={inspectorRef} className="inspector solid-inspector" aria-label={uiText("参数与结果")}>
         <div className="inspector-body">
-          {warning && (
+          {uiText(warning && (
             <p role="alert" className="solid-warning">
-              {warning}
+              {uiText(warning)}
             </p>
-          )}
-          {sim.error && (
+          ))}
+          {uiText(sim.error && (
             <p role="alert" className="solid-warning">
-              {sim.error}
+              {uiText(sim.error)}
             </p>
-          )}
+          ))}
           {mode === "layout" && (
             <SolidLayoutControls
               model={model}
@@ -689,15 +690,15 @@ export function SolidWorkbench({
           {mode === "press" && (
             <>
               <div className="inspector-head" data-gsap="reveal">
-                <h2>压缩试验</h2>
+                <h2>{uiText("压缩试验")}</h2>
                 <span className={"status-badge" + (sim.solving ? " status-badge--cyan" : "")}>
-                  {sim.solving
+                  {uiText(sim.solving
                     ? "SOLVING..."
-                    : `${LOAD_CASES.find(item => item.id === loadKind)?.label} · ${Math.max(1, Math.round(sim.elapsedMs))}ms`}
+                    : `${LOAD_CASES.find(item => item.id === loadKind)?.label} · ${Math.max(1, Math.round(sim.elapsedMs))}ms`)}
                 </span>
               </div>
               <MissionTabs
-                ariaLabel="压缩试验参数面板"
+                ariaLabel={uiText("压缩试验参数面板")}
                 active={pressTab}
                 onChange={setPressTab}
                 tabs={[
@@ -708,20 +709,20 @@ export function SolidWorkbench({
                 ]}
               />
               {presentation==="section"&&<div className="sim-caption">
-                <label><input type="checkbox" checked={ghost} onChange={e=>setGhost(e.target.checked)}/> 叠加初始剖面（琥珀色）</label>
-                <div>几何下压 {effectiveTravel.toFixed(2)} mm · {limit.contact?<button className="button" onClick={locateContact}>定位首次接触 {limit.at.toFixed(2)} mm</button>:"范围内未触壁"}</div>
+                <label><input type="checkbox" checked={ghost} onChange={e=>setGhost(e.target.checked)}/> {uiText("叠加初始剖面（琥珀色）")}</label>
+                <div>{uiText("几何下压")} {uiText(effectiveTravel.toFixed(2))} mm · {uiText(limit.contact?<button className="button" onClick={locateContact}>{uiText("定位首次接触")} {uiText(limit.at.toFixed(2))} mm</button>:"范围内未触壁")}</div>
               </div>}
               {pressTab === "press" && (
                 <div className="mission-panel-stack">
                   <LoadPicker load={loadKind} onLoad={changeLoad} />
                   {loadKind === "sample" && (
                     <label className="cell-picker solid-load" data-gsap="reveal">
-                      <span>试样</span>
+                      <span>{uiText("试样")}</span>
                       <select value={block.id} onChange={event => pick(event.currentTarget.value)}>
                         {model.blocks.map(item => (
                           <option key={item.id} value={item.id}>
-                            {item.id} · {REGION_NAME[item.region]}
-                            {SIDE_NAME[item.side]}
+                            {uiText(item.id)} · {uiText(REGION_NAME[item.region])}
+                            {uiText(SIDE_NAME[item.side])}
                           </option>
                         ))}
                       </select>
@@ -756,30 +757,30 @@ export function SolidWorkbench({
           {mode === "compare" && (
             <>
               <div className="inspector-head" data-gsap="reveal">
-                <h2>方案对比</h2>
+                <h2>{uiText("方案对比")}</h2>
                 <span className={"status-badge" + (sim.solving ? " status-badge--cyan" : "")}>
-                  {sim.solving
+                  {uiText(sim.solving
                     ? "SOLVING..."
-                    : `${LOAD_CASES.find(item => item.id === loadKind)?.label} · ${Math.max(1, Math.round(sim.elapsedMs))}ms`}
+                    : `${LOAD_CASES.find(item => item.id === loadKind)?.label} · ${Math.max(1, Math.round(sim.elapsedMs))}ms`)}
                 </span>
               </div>
               <LoadPicker load={loadKind} onLoad={changeLoad} />
               {loadKind === "sample" && (
                 <label className="cell-picker solid-load" data-gsap="reveal">
-                  <span>试样</span>
+                  <span>{uiText("试样")}</span>
                   <select value={block.id} onChange={event => pick(event.currentTarget.value)}>
                     {model.blocks.map(item => (
                       <option key={item.id} value={item.id}>
-                        {item.id} · {REGION_NAME[item.region]}
-                        {SIDE_NAME[item.side]}
+                        {uiText(item.id)} · {uiText(REGION_NAME[item.region])}
+                        {uiText(SIDE_NAME[item.side])}
                       </option>
                     ))}
                   </select>
                 </label>
               )}
-              <div className="sim-caption">共享工况 · {atsslMaterial} · 几何对比不预测材料性能
-                {baseline&&<label>固定基准，仅调后跟高度 {design.stack.heel} mm
-                  <input type="range" aria-label="单变量后跟高度" min={24} max={40} step={0.5} value={design.stack.heel}
+              <div className="sim-caption">{uiText("共享工况 ·")} {uiText(atsslMaterial)} {uiText("· 几何对比不预测材料性能")}
+                {baseline&&<label>{uiText("固定基准，仅调后跟高度")} {design.stack.heel} mm
+                  <input type="range" aria-label={uiText("单变量后跟高度")} min={24} max={40} step={0.5} value={design.stack.heel}
                     onChange={e=>update({...baseline,stack:{...baseline.stack,heel:+e.target.value}})}/>
                 </label>}
               </div>
@@ -795,19 +796,19 @@ export function SolidWorkbench({
             </>
           )}
         </div>
-        <section className="pipeline-handoff-bar pipeline-handoff-bar--solid" aria-label="阶段流转">
-          <span className="pipeline-step-tag">实验中底</span>
+        <section className="pipeline-handoff-bar pipeline-handoff-bar--solid" aria-label={uiText("阶段流转")}>
+          <span className="pipeline-step-tag">{uiText("实验中底")}</span>
           <div className="pipeline-bar-actions">
             <button type="button" className="button pipeline-bar-btn" onClick={() => bindings.stages.select("crease")}>
               <ArrowLeft size={12} />
-              返回草图
+              {uiText("返回草图")}
             </button>
             <button type="button" className="button pipeline-bar-btn" onClick={bindings.stages.sync}>
               <RefreshCw size={12} />
-              同步鞋底轮廓
+              {uiText("同步鞋底轮廓")}
             </button>
             <button type="button" className="button primary pipeline-cta-btn" disabled={testVisible && sim.solving} onClick={handleSendToCmf}>
-              <span>挂载至整鞋</span>
+              <span>{uiText("挂载至整鞋")}</span>
               <ArrowRight size={12} />
             </button>
           </div>

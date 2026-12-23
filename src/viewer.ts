@@ -1,3 +1,4 @@
+import { subscribeLanguage, uiText } from "./i18n.ts";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { Point2, Point3 } from "./design.ts";
@@ -238,7 +239,9 @@ export function createViewer(host: HTMLDivElement, onPick: (id: string, open: bo
   renderer.shadowMap.autoUpdate = false;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.18;
-  renderer.domElement.setAttribute("aria-label", "可旋转的三维鞋底模型");
+  const describe = () => renderer.domElement.setAttribute("aria-label", uiText("可旋转的三维鞋底模型"));
+  describe();
+  const releaseDescription = subscribeLanguage(describe);
   renderer.domElement.dataset.testid = "model-canvas";
   host.appendChild(renderer.domElement);
 
@@ -1268,6 +1271,7 @@ export function createViewer(host: HTMLDivElement, onPick: (id: string, open: bo
   }
 
   function dispose() {
+    releaseDescription();
     activeCameraTween?.kill();
     activeCameraTween = null;
     resize.disconnect();

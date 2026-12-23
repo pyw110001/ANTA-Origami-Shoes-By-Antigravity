@@ -1,3 +1,7 @@
+import { subscribeLanguage, uiText } from "../i18n.ts";
+import { foldZones, foldRegion, editionName, zoneAt, type FoldZone } from "./foldColors.ts";
+import {bindFoldMaterial, bakeFoldColors} from "./foldMaterial.ts";
+import {hasRevision, tailorUpper} from "./upperRevision.ts";
 import {sectionLines} from "./sectionLines.ts";
 import {
   AmbientLight, Box3, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color,
@@ -18,7 +22,7 @@ import { disposeAssetScene } from "./cmfAsset.ts";
 import { traceFocus, type CmfFaceRange } from "./cmfFocus.ts";
 import {
   type CmfVariant, FINISHES, MATERIALS, VARIANT_IDS, defaultPatternRecipe,
-  isKnitMaterial, shoeFold, variantTitle,
+  isKnitMaterial, shoeFold, variantTitle, designName,
   type BridgeFacetAccentOptions, type CmfAssignment, type CmfLayer,
   type CmfPatternRecipe, type CmfProject, type CmfView, type VariantId,
 } from "./cmfProject.ts";
@@ -136,7 +140,7 @@ function contactShadow(length: number, width: number) {
   const texture = new CanvasTexture(surface);
   texture.colorSpace = SRGBColorSpace;
   const plane = new Mesh(
-    new PlaneGeometry(length * 1.48, width * 1.38),
+    new PlaneGeometry(length * 1.16, width * 1.35),
     new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false }),
   );
   plane.rotation.x = -Math.PI / 2;
@@ -385,10 +389,10 @@ function dataTextureToCanvas(texture: DataTexture): CanvasTexture | null {
 }
 
 type ViewerModels =
-  | { kind: "cmf"; scene: Group; onPick: (variant: VariantId, region: string) => void }
+  | { kind: "cmf"; scene: Group; onBlank?:()=>void; onPick: (variant: VariantId, region: string, zone?:FoldZone) => void }
   | {
       kind: "forms";
-      entries: readonly { scene: Group; label: string; revision: string; recipe?:CmfVariant }[];
+      entries: readonly { scene: Group; label: string; revision: string; manifest?:CmfProject['asset']['manifest']; recipe?:CmfVariant }[];
       onPick?:(index:number, region:string,x:number,y:number,node:string,face?:number)=>void;
       anchors?:{region:string;node:HTMLElement;ranges:CmfFaceRange[]}[];
       assignments: Record<string, CmfAssignment>;
@@ -405,7 +409,9 @@ type ViewerModels =
 
 export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, initial: CmfProject) {
   const preview = models.kind === "preview" ? models : null;
-  const renderer = new WebGLRenderer({ antialias: true, alpha: false });
+  const inline = !!host.closest(".sa-triplet,.sa-editor,.slide6,.sa-print-capture");
+  const paper=!!host.closest(".sa-print-capture");
+  const renderer = new WebGLRenderer({ antialias: true, alpha: inline });
   let focus: ReturnType<typeof traceFocus> | null = null;
   try {
     focus = preview?.ranges.length ? traceFocus(preview.scene, preview.ranges) : null;
@@ -417,16 +423,14 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = NeutralToneMapping;
   renderer.toneMappingExposure = LIGHTING_PRESETS["dark-rim"].exposure;
-  renderer.domElement.setAttribute(
-    "aria-label",
-    preview
+  const previewLabel = preview
       ? (preview.detail ? "GH 局部实体，高亮追踪部位" : "整鞋 CMF 预览")
       : models.kind === "forms"
         ? "折纸鞋履同步预览"
         : initial.asset.manifest.assembly
           ? "同步旋转的两套整鞋预览"
-          : "同步旋转的两套鞋底预览",
-  );
+          : "同步旋转的两套鞋底预览";
+  renderer.domElement.setAttribute("aria-label", uiText(previewLabel));
   host.append(renderer.domElement);
 
   const foldMaterials = models.kind === "forms" || Boolean(shoeFold(initial.asset.manifest));
@@ -505,6 +509,9 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     region: string;
     layer: CmfLayer;
     mesh: Mesh;
+    original:BufferGeometry;
+    refined?:boolean;
+    colorBands?:ReturnType<typeof bindFoldMaterial>;
     material: MeshPhysicalMaterial;
     baseMap: DataTexture | null;
     baseNormalMap: DataTexture | null;
@@ -535,7 +542,9 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     forceFlow: { group: Group; dispose: () => void } | null;
   }
 
-  function buildFrameState(source: Group): FrameState {
+  const tailored = new Map<BufferGeometry,BufferGeometry>();
+  const frameManifest=(i:number)=>models.kind==="forms"?models.entries[i].manifest??initial.asset.manifest:initial.asset.manifest;
+  function buildFrameState(source: Group,index:number): FrameState {
     const parts: RenderPart[] = [];
     const root = source.clone(true);
     root.position.add(offset);
@@ -596,6 +605,8 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
         region,
         layer,
         mesh: node,
+        original:node.geometry,
+        colorBands:region===foldRegion && layer==='base' ? bindFoldMaterial(material,foldZones(frameManifest(index)),node.geometry) : undefined,
         material,
         baseMap: null,
         baseNormalMap: null,
@@ -675,12 +686,12 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
   const frames: FrameState[] = sources.map(buildFrameState);
   scene.updateMatrixWorld(true);
 
-  const camera = new PerspectiveCamera(34, 1, 0.0005, Math.max(5, span.length() * 25));
+  const camera = new PerspectiveCamera(inline?19:34, 1, 0.0005, Math.max(5, span.length() * 25));
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = false;
   controls.enablePan = false;
   controls.minDistance = span.length() * 0.26;
-  controls.maxDistance = span.length() * 4;
+  controls.maxDistance = span.length() * 9;
   controls.maxPolarAngle = Math.PI - 0.001;
   controls.rotateSpeed = 0.82;
   const controlsAdapter: OrbitControlsLike = {
@@ -730,17 +741,31 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
   function layout(w:number,h:number,stack:boolean) {
     return split===null&&!solo?tiles(w,h,stack,count):frames.map(()=>({x:0,y:0,width:w,height:h}));
   }
+  function recipeAt(project:CmfProject,i:number):CmfVariant {
+    if(models.kind==="forms")return models.entries[i].recipe??{...project.variants.A,assignments:models.assignments};
+    return project.variants[preview?previewVariant:VARIANT_IDS[i]];
+  }
   function updateDifferences(){
     for(const f of frames)for(const p of f.parts){
+      const variants=frames.map((_,i)=>recipeAt(lastProject,i));
       const values=frames.map((_,i)=>{
         const a=paletteForFrame(lastProject,i)[p.region];
         const {midsoleGradientStrength,midsoleGradientColor,...upper}=patternRecipeForFrame(lastProject,i);
-        return JSON.stringify([a?.color,a?.material,a?.finish,a?.repeatMm,a?.knit,a?.film,a?.print,a?.process,
+        return JSON.stringify([p.region.startsWith('upper.')?variants[i].detailEdition:null,a?.color,a?.material,a?.finish,a?.repeatMm,a?.knit,a?.film,a?.print,a?.process,
           p.region.startsWith("upper.")?upper:p.region.startsWith("midsole.")?[midsoleGradientColor,midsoleGradientStrength]:null,
           p.region==="midsole.bridge"&&accents[i]?.enabled?accents[i]:null,
           p.region.startsWith("midsole.")&&!!shields[i]]);
       });
       p.material.visible=!differenceOnly||new Set(values).size>1;
+      if(p.colorBands){
+        const onlyColors=differenceOnly && variants.every(r=>{
+          const {color:_,...common}=r.assignments[foldRegion];
+          const {color:__,...base}=variants[0].assignments[foldRegion];
+          return JSON.stringify(common)===JSON.stringify(base)&&r.patternRecipe.midsoleGradientColor===variants[0].patternRecipe.midsoleGradientColor&&r.patternRecipe.midsoleGradientStrength===variants[0].patternRecipe.midsoleGradientStrength;
+        }) && new Set(shields).size<=1;
+        p.colorBands(variants[frames.indexOf(f)],onlyColors?variants:undefined);
+        if(differenceOnly && new Set(variants.map(v=>JSON.stringify(v.foldColors))).size>1)p.material.visible=true;
+      }
       if(p.contour)p.contour.visible=previousView==="section"&&p.material.visible;
     }
   }
@@ -750,13 +775,28 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     split=value;differenceOnly=only;updateDifferences();
     if(pose)restorePose(pose);else render();
   }
+  let paused=false, muted=false;
+  // Suppress renders emitted by OrbitControls while explicitly setting poses.
+  function syncControls(){
+    const previous=muted;
+    muted=true;
+    try { controls.update() } finally { muted=previous }
+  }
+  function batch(setup:()=>void){
+    const previous=muted;
+    muted=true;
+    try { setup() } finally { muted=previous }
+    render();
+  }
   function render(width = size.width, height = size.height, stack = stacked) {
-    if (disposed || width < 2 || height < 2) return;
+    if (paused || muted || disposed || width < 2 || height < 2) return;
+    const background=scene.background;
+    if(inline && width===size.width && height===size.height)scene.background=paper?new Color(0xffffff):null;
     renderer.setScissorTest(true);
     const section=previousView==="section";
     renderer.clippingPlanes=section?[cutPlane]:[];
-    shadow.visible=!section;
-    floorDisc.mesh.visible=!section&&floorDisc.material.opacity>0.005;
+    shadow.visible=!section&&!differenceOnly;
+    floorDisc.mesh.visible=!inline&&!section&&!differenceOnly&&floorDisc.material.opacity>0.005;
     layout(width,height,stack).forEach((tile, index) => {
       if(solo&&VARIANT_IDS[index]!==solo)return;
       frames.forEach(({ root }, i) => { root.visible = i === index; });
@@ -785,6 +825,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       }
     });
     renderer.setScissorTest(false);
+    scene.background=background;
   }
 
   function cameraDistance(direction: Vector3, target: Vector3, panel: Tile) {
@@ -802,11 +843,11 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
         }
       }
     }
-    return distance * 1.16;
+    return distance * (inline ? (models.kind==='forms'&&count>1 ? 1.034 : 1.02) : 1.16);
   }
 
   function computeCameraPose(view: CmfView): { position: Vector3; target: Vector3 } {
-    const direction = new Vector3(0.24, 0.34, 1);
+    const direction = inline ? (host.closest(".sa-home") ? new Vector3(.54,.235,-1) : new Vector3(.32,.27,1)) : new Vector3(.24,.34,1);
     const target = new Vector3(0, span.y * 0.46, 0);
     if (view === "lateral") direction.set(0, models.kind === "forms" ? 0 : 0.08, 1);
     if (view === "medial") direction.set(0, 0.1, -1);
@@ -831,7 +872,8 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     }
     direction.normalize();
     const panel = layout(Math.max(2,size.width),Math.max(2,size.height),stacked)[0];
-    const zoom = preview?.detail ? 0.94 : view === "midfoot" ? .40 : view === "detail" ? 0.39 : view === "fore" ? 0.36 : view === "upperDetail" ? 0.38 : preview?0.90:1;
+    const zoom = preview?.detail ? 0.94 : view === "midfoot" ? .40 : view === "detail" ? 0.39 : view === "fore" ? 0.36 : view === "upperDetail" ? 0.38 : preview?0.90:
+      view === "oblique" && host.closest(".sa-home") ? 0.89 : 1;
     const distance = cameraDistance(direction, target, panel) * zoom;
     const position = target.clone().addScaledVector(direction, distance);
     return { position, target };
@@ -850,7 +892,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     controls.target.fromArray(pose.target);
     const distance=cameraDistance(dir,controls.target,layout(size.width,size.height,stacked)[0]);
     camera.position.copy(controls.target).addScaledVector(dir,distance*pose.ratio*(preview?0.9:1));
-    camera.lookAt(controls.target);controls.update();render();
+    camera.lookAt(controls.target);syncControls();render();
   }
   function setView(view: CmfView, options?: { instant?: boolean }) {
     const section=view==="section";
@@ -885,7 +927,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       controls.target.copy(target);
       camera.position.copy(position);
       camera.lookAt(controls.target);
-      controls.update();
+      syncControls();
       render();
       return;
     }
@@ -914,7 +956,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     const targetRim = new Color(spec.rimColor);
     const targetKicker = new Color(spec.kickerColor);
     const targetEnv = foldMaterials ? spec.envIntensity : spec.envIntensity + 0.06;
-    const targetFloorOpacity = preset === "dark-rim" ? 1 : 0;
+    const targetFloorOpacity = !inline && preset === "dark-rim" ? 1 : 0;
 
     lightingTimeline?.kill();
     lightingTimeline = null;
@@ -993,17 +1035,20 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
 
   function syncBaseTextures(part: RenderPart, assignment: CmfAssignment) {
     const { material } = part;
-    if (material.userData.materialPreset !== assignment.material) {
+    const textureKey=assignment.material+(part.refined?"-studio":"");
+    if (material.userData.materialPreset !== textureKey) {
       part.baseNormalMap?.dispose();
       part.baseRoughnessMap?.dispose();
       part.baseMap?.dispose();
-      const pbr = getPbrTextureSet(assignment.material);
+      const pbr = getPbrTextureSet(assignment.material,part.refined);
       part.baseMap = pbr.albedo;
       part.baseNormalMap = pbr.normalMap;
       part.baseRoughnessMap = pbr.roughnessMap;
-      material.userData.materialPreset = assignment.material;
+      material.userData.materialPreset = textureKey;
     }
-    const repeat = 1000 / assignment.repeatMm;
+    // Use the existing maps, scaling the weave to each panel. No new texture reads.
+    const weaveScale=part.refined ? (part.region==="upper.vamp"?.84:part.region==="upper.lateral"||part.region==="upper.medial"?.78:part.region==="upper.heel"?1.05:part.region.startsWith("midsole.")?1.24:1):1;
+    const repeat = 1000 * weaveScale / assignment.repeatMm;
     const radians = (assignment.knit?.directionDeg ?? 0) * Math.PI / 180;
     for (const texture of [part.baseMap, part.baseNormalMap, part.baseRoughnessMap]) {
       if (!texture) continue;
@@ -1011,7 +1056,8 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       texture.rotation = radians;
     }
     part.baseNormalScale = normalStrengthForMaterial(assignment.material, assignment.knit?.relief ?? 1, foldMaterials);
-    part.baseSheen = isKnitMaterial(assignment.material) ? (foldMaterials ? 0.34 : 0.58) : 0;
+    if(part.refined)part.baseNormalScale*=assignment.material==="foam"?.74:1.22;
+    part.baseSheen = isKnitMaterial(assignment.material) ? (foldMaterials ? (part.refined?.21:.34) : 0.58) : 0;
   }
 
   function syncPartShaders(part: RenderPart, recipe: CmfPatternRecipe, enabled: boolean) {
@@ -1077,16 +1123,17 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       if (!film) return;
       material.color.set(film.tint);
       material.opacity = film.strength;
-      material.roughness = 0.86 - film.gloss * 0.68;
+      material.roughness = part.refined ? .75-film.gloss*.47 : 0.86 - film.gloss * 0.68;
+      material.clearcoat=part.refined?.32:.58;
       material.clearcoatRoughness = 0.72 - film.gloss * 0.61;
     } else {
       const print = assignment.print;
       mesh.visible = Boolean(print?.enabled);
       if (!print) return;
       material.color.set(print.color);
-      if(part.region==="upper.heel") material.color.lerp(new Color(assignment.color),0.52);
+      if(part.region==="upper.heel") material.color.lerp(new Color(assignment.color),part.refined?.73:.52);
       material.roughness = 0.86 - print.gloss * 0.71;
-      material.bumpScale = (foldMaterials ? 0.00042 : 0.0032) * print.relief;
+      material.bumpScale = (part.refined ? .000055 : foldMaterials ? 0.00042 : 0.0032) * print.relief;
       material.specularIntensity = foldMaterials ? 0.28 + print.gloss * 0.45 : 0.48 + print.gloss * 0.52;
     }
   }
@@ -1489,6 +1536,10 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
 
     const exportRoot = new Group();
     exportRoot.name = "SUPER_A_CMF_BAKED";
+    const recipe=recipeAt(lastProject,frameIndex);
+    const m=frameManifest(frameIndex);
+    exportRoot.userData={sourceSha:m.sha256,revision:m.revision,upper:recipe.detailEdition??"original",recipe:recipe.name,foldColors:recipe.foldColors};
+    const bakedGeometry:BufferGeometry[]=[];
     const tempTextures: CanvasTexture[] = [];
     const tempMaterials: MeshPhysicalMaterial[] = [];
 
@@ -1530,6 +1581,12 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
           if (canvasRough) tempTextures.push(canvasRough);
           bakedMat.roughnessMap = canvasRough;
         }
+        if(node.name==="cmf_midsole_folds" && recipe.foldColors && foldZones(m).length){
+          clone.geometry=bakeFoldColors(node.geometry,foldZones(m),recipe);
+          bakedGeometry.push(clone.geometry);
+          bakedMat.vertexColors=true;
+          bakedMat.color.set(0xffffff);
+        }
         tempMaterials.push(bakedMat);
         clone.material = bakedMat;
       } else {
@@ -1546,6 +1603,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       }
       return new Blob([buffer], { type: "model/gltf-binary" });
     } finally {
+      for(const g of bakedGeometry)g.dispose();
       for (const t of tempTextures) t.dispose();
       for (const m of tempMaterials) m.dispose();
     }
@@ -1560,6 +1618,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
   function update(project: CmfProject) {
     lastProject = project;
     frames.forEach(({ parts }, index) => {
+      const variant=recipeAt(project,index);
       const palette = paletteForFrame(project, index);
       const patternRecipe = patternRecipeForFrame(project, index);
       for (const part of parts) {
@@ -1574,6 +1633,24 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
         }
         const assignment = palette[part.region];
         if (!assignment) continue;
+        part.colorBands?.(variant);
+        const detailed=variant.detailEdition==="studio-1";
+        if(part.refined!==detailed){
+          part.refined=detailed;
+          if(hasRevision(part.mesh.name)){
+            let geom=part.original;
+            if(detailed){
+              if(!foldZones(frameManifest(index)).length)throw Error("鞋面展示版本不匹配");
+              if(!tailored.has(geom))tailored.set(geom,tailorUpper(part.mesh.name,geom));
+              geom=tailored.get(geom)!;
+            }
+            part.mesh.geometry=geom;
+            if(part.contour){
+              part.contour.geometry.dispose();
+              part.contour.geometry=sectionLines(geom,cutPlane.clone().applyMatrix4(part.mesh.matrixWorld.clone().invert()));
+            }
+          }
+        }
         if (part.layer === "base") {
           if (revealStage === "cmf") {
             applyMaterial(part, assignment, patternRecipe);
@@ -1602,13 +1679,49 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     pointer = event.isPrimary && event.button === 0 ? { x: event.clientX, y: event.clientY } : null;
   }
   let hint:HTMLDivElement|undefined;
+  const stopLocale=subscribeLanguage(()=>{
+    renderer.domElement.setAttribute("aria-label",uiText(previewLabel));
+    if(hint?.dataset.label)hint.textContent=uiText(hint.dataset.label);
+  });
   let outline:LineSegments<EdgesGeometry,LineBasicMaterial>|undefined;
   const rangeOutlines:LineSegments<EdgesGeometry,LineBasicMaterial>[]=[];
-  function highlightRegion(v:VariantId,region:string){
+  function focusPart(region:string,v:VariantId,zone?:FoldZone){
+    const mesh=frames[VARIANT_IDS.indexOf(v)]?.parts.find(p=>p.layer==="base"&&p.region===region)?.mesh;
+    if(!mesh||previousView==="section")return;
+    const b=new Box3().setFromObject(mesh);
+    if(zone){
+      const position=mesh.geometry.getAttribute("position"),pt=new Vector3();
+      b.makeEmpty();
+      for(let i=zone.first*3;i<(zone.first+zone.count)*3;i++)b.expandByPoint(pt.fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld));
+    }
+    const target=b.getCenter(new Vector3());
+    const high=/lace|tongue|vamp/.test(region);
+    const dir=new Vector3(region.includes("heel")?-.48:high?.65:.2,high?3.2:.17,region.includes("medial")?-1:1).normalize();
+    if(high)target.y=b.max.y;
+    else target.z=dir.z>0?b.max.z:b.min.z;
+    const distance=high?span.length()*.86:Math.max(span.length()*.37,Math.min(span.length()*.81,b.getSize(new Vector3()).length()*1.65));
+    cameraTimeline?.kill();cameraTimeline=null;
+    controls.target.copy(target);camera.position.copy(target).addScaledVector(dir,distance);
+    camera.lookAt(target);syncControls();render();
+  }
+  function zoneEdges(mesh:Mesh,zones?:readonly FoldZone[]){
+    if(!zones)return new EdgesGeometry(mesh.geometry,26);
+    const geo=new BufferGeometry(),pos=mesh.geometry.attributes.position;
+    const data=new Float32Array(zones.reduce((n,z)=>n+9*z.count,0));
+    let cursor=0;
+    for(const z of zones){
+      data.set(pos.array.subarray(z.first*9,(z.first+z.count)*9),cursor);
+      cursor+=z.count*9;
+    }
+    geo.setAttribute("position",new BufferAttribute(data,3));
+    const edges=new EdgesGeometry(geo,22);
+    geo.dispose();return edges;
+  }
+  function highlightRegion(v:VariantId,region:string,zones?:readonly FoldZone[]){
     clearHint();
     for(const part of frames[VARIANT_IDS.indexOf(v)]?.parts??[]){
       if(part.layer!=="base"||part.region!==region)continue;
-      const edges=new LineSegments(new EdgesGeometry(part.mesh.geometry,22),new LineBasicMaterial({
+      const edges=new LineSegments(zoneEdges(part.mesh,zones),new LineBasicMaterial({
         color:0x55dbd6,transparent:true,opacity:.94,depthWrite:false,toneMapped:false
       }));
       part.mesh.add(edges);
@@ -1626,16 +1739,17 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     outline?.removeFromParent();outline?.geometry.dispose();outline?.material.dispose();outline=undefined;
     render();
   }
-  function mark(hit:Mesh,id:string,x:number,y:number){
+  function mark(hit:Mesh,id:string,x:number,y:number,zone?:FoldZone){
     clearHint();
     hint=document.createElement("div");
     hint.className="region-hint";
-    hint.textContent=lastProject.asset.manifest.regions.find(r=>r.id===id)?.label??id;
+    hint.dataset.label=zone?.name??lastProject.asset.manifest.regions.find(r=>r.id===id)?.label??id;
+    hint.textContent=uiText(hint.dataset.label);
     hint.style.left=x+"px"; hint.style.top=y+"px";
     if(x>size.width*.65)hint.classList.add("hint-left");
     if(y<95)hint.classList.add("hint-below");
     host.appendChild(hint);
-    outline=new LineSegments(new EdgesGeometry(hit.geometry,42),new LineBasicMaterial({
+    outline=new LineSegments(zoneEdges(hit,zone?[zone]:undefined),new LineBasicMaterial({
       color:0x55dbd6,transparent:true,opacity:0.78,depthWrite:false,toneMapped:false
     }));
     hit.add(outline);render();
@@ -1664,9 +1778,10 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     if(hit){
       const id=String(hit.object.userData.cmfRegion);
       if(models.kind==="forms"){models.onPick?.(index,id,hit.point.x/span.x,hit.point.y/span.y,hit.object.name,hit.faceIndex??undefined);return}
-      models.onPick(variant,id);
-      if(revealStage==="cmf")mark(hit.object as Mesh,id,x,rect.height-y);
-    }
+      const zone=zoneAt(frameManifest(index),hit.object.name,hit.faceIndex??undefined);
+      models.onPick(variant,id,zone);
+      if(revealStage==="cmf")mark(hit.object as Mesh,id,x,rect.height-y,zone);
+    }else if(models.kind==="cmf")models.onBlank?.();
   }
   const redraw = () => render();
   renderer.domElement.addEventListener("pointerdown", start);
@@ -1674,6 +1789,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
   controls.addEventListener("change", redraw);
 
   function resize() {
+    if(paused)return;
     const width = Math.max(2, Math.floor(host.clientWidth));
     const height = Math.max(2, Math.floor(host.clientHeight));
     if (width === size.width && height === size.height) return;
@@ -1695,6 +1811,13 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
   }
 
   const observer = new ResizeObserver(resize);
+  function suspend(value:boolean) {
+    if(paused===value)return;
+    paused=value;
+    for(const t of [lightingTimeline,cameraTimeline,revealTimeline])if(t)value?t.pause():t.resume();
+    if(value) observer.disconnect();
+    else {observer.observe(host);batch(resize)}
+  }
   observer.observe(host);
   resize();
   update(initial);
@@ -1702,15 +1825,23 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     setRevealStage("solid", { instant: true });
   }
 
+  function reportRows(project:CmfProject){
+    const m=project.asset.manifest;
+    const local=project.variants.A.foldColors||project.variants.B.foldColors;
+    const zones=local?foldZones(m):[];
+    return m.regions.flatMap(region=>region.id===foldRegion&&zones.length?
+      zones.map(z=>({id:region.id,label:z.name,zone:z.id})):[{id:region.id,label:region.label,zone:""}]);
+  }
   async function comparisonPng(): Promise<Blob> {
     const project = lastProject;
     const { manifest } = project.asset;
     const page = document.createElement("canvas");
     const forms = models.kind === "forms" ? models.entries : undefined;
+    const rows=reportRows(project);
     page.width = forms ? 1920 : 1680;
     const margin = 44, sceneWidth = page.width - margin * 2, sceneHeight = forms ? 440 : 490, sceneTop = 156;
     const rowHeight = 44;
-    page.height = sceneTop + sceneHeight + (forms ? 75 : 80 + manifest.regions.length * rowHeight);
+    page.height = sceneTop + sceneHeight + (forms ? 75 : 80 + rows.length * rowHeight);
     const ctx = page.getContext("2d");
     if (!ctx) throw new Error("无法生成对比图画布。");
 
@@ -1718,7 +1849,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     ctx.fillRect(0, 0, page.width, page.height);
     ctx.fillStyle = "#FFFFFF";
     ctx.font = '700 42px "Inter", "Microsoft YaHei", sans-serif';
-    ctx.fillText(forms ? "SUPER A · 三款形态对照" : manifest.assembly ? "SUPER A · 整鞋 CMF 对比" : "折纸鞋底 · CMF 对比", margin, 69);
+    ctx.fillText(uiText(forms ? "SUPER A · 三款形态对照" : manifest.assembly ? "SUPER A · 整鞋 CMF 对比" : "折纸鞋底 · CMF 对比"), margin, 69);
     ctx.fillStyle = "#7B8494";
     ctx.font = '21px "Inter", "Microsoft YaHei", sans-serif';
     const { length, width, height } = manifest.dimensionsMm;
@@ -1728,8 +1859,8 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       : manifest.revision;
     ctx.fillText(
       forms
-        ? "共用鞋面   /   280 × 105 mm   /   同步视角与棚拍光"
-        : geometry + "   /   " + dimensions + " mm   /   同步视角与 " + currentLighting,
+        ? uiText("共用鞋面   /   280 × 105 mm   /   同步视角与棚拍光")
+        : geometry + "   /   " + dimensions + " mm   /   " + uiText("同步视角与") + " " + currentLighting,
       margin,
       107,
     );
@@ -1758,7 +1889,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
         const x = margin + sceneWidth * index / count + 17;
         ctx.fillStyle = "#F3F5F8";
         ctx.font = '700 26px "Inter", "Microsoft YaHei", sans-serif';
-        ctx.fillText(label, x, sceneTop - 14);
+        ctx.fillText(uiText(label), x, sceneTop - 14);
         ctx.fillStyle = "#94A3B8";
         ctx.font = '20px "JetBrains Mono", "Microsoft YaHei", monospace';
         ctx.fillText(revision, x, sceneTop + sceneHeight + 35);
@@ -1767,9 +1898,10 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       const x = margin + index * (sceneWidth / 2);
       ctx.fillStyle = index === 0 ? "#FFFFFF" : "#B8C0CC";
       ctx.font = '700 26px "Inter", "Microsoft YaHei", sans-serif';
-      ctx.fillText(id + "  " + variantTitle(project, id), x + 17, sceneTop - 14, sceneWidth / 2 - 35);
-      manifest.regions.forEach((region, row) => {
-        const entry: CmfAssignment = project.variants[id].assignments[region.id];
+      ctx.fillText(id + "  " + designName(variantTitle(project, id))+" · "+uiText("鞋面")+" "+uiText(editionName(project.variants[id])), x + 17, sceneTop - 14, sceneWidth / 2 - 35);
+      rows.forEach((region, row) => {
+        const r=project.variants[id],a=r.assignments[region.id];
+        const entry={...a,color:r.foldColors?.[region.zone]??a.color};
         const y = sceneTop + sceneHeight + 36 + row * rowHeight;
         ctx.fillStyle = entry.color;
         ctx.fillRect(x + 17, y - 17, 28, 22);
@@ -1777,10 +1909,10 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
         ctx.strokeRect(x + 17.5, y - 16.5, 27, 21);
         ctx.fillStyle = "#CBD5E1";
         ctx.font = '20px "Inter", "Microsoft YaHei", sans-serif';
-        const film = entry.film?.enabled ? "覆膜" : "";
-        const print = entry.print?.enabled ? "胶印 " + entry.print.color.toUpperCase() : "";
-        const details = [region.label, entry.color.toUpperCase(), MATERIALS[entry.material].label,
-          FINISHES[entry.finish].label, film, print, entry.sampleId].filter(Boolean).join("  ·  ");
+        const film = entry.film?.enabled ? uiText("覆膜") : "";
+        const print = entry.print?.enabled ? uiText("胶印") + " " + entry.print.color.toUpperCase() : "";
+        const details = [uiText(region.label), entry.color.toUpperCase(), uiText(MATERIALS[entry.material].label),
+          uiText(FINISHES[entry.finish].label), film, print, entry.sampleId,entry.recheck?uiText("待复核"):""].filter(Boolean).join("  ·  ");
         ctx.fillText(details, x + 58, y, sceneWidth / 2 - 76);
       });
     });
@@ -1802,7 +1934,8 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     const sceneHeight = 520;
     const atsslHeight = atssl ? 132 : 0;
     const bomCols = 2;
-    const bomRows = Math.ceil(manifest.regions.length / bomCols);
+    const rows=reportRows(project);
+    const bomRows = Math.ceil(rows.length / bomCols);
     const bomTop = sceneTop + sceneHeight + 48 + atsslHeight;
     page.height = bomTop + 62 + bomRows * 46 + 116;
 
@@ -1823,8 +1956,8 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     ctx.font = '700 36px "Inter", "Microsoft YaHei", sans-serif';
     ctx.fillText(
       options?.proceduralLabel
-        ? `SUPER A · TECH-PACK 评审单 · ${options.proceduralLabel}`
-        : "SUPER A · TECH-PACK CMF 评审单",
+        ? `${uiText("SUPER A · TECH-PACK 评审单")} · ${uiText(options.proceduralLabel)}`
+        : uiText("SUPER A · TECH-PACK CMF 评审单"),
       margin,
       54,
     );
@@ -1832,9 +1965,9 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     const { length, width, height } = manifest.dimensionsMm;
     const dims = [length, width, height].map(v => Number(v.toFixed(1))).join(" × ");
     const flags = [
-      options?.bridgeAccent?.enabled ? `A桥点色 #${(options.bridgeAccent.facetIndex + 1)} (${options.bridgeAccent.color.toUpperCase()})` : null,
-      options?.dustShield ? "TPU 覆膜候选 · 待验证" : null,
-      options?.forceFlow ? "3D 力流标注 ON" : null,
+      options?.bridgeAccent?.enabled ? `${uiText("A桥点色")} #${(options.bridgeAccent.facetIndex + 1)} (${options.bridgeAccent.color.toUpperCase()})` : null,
+      options?.dustShield ? uiText("TPU 覆膜候选 · 待验证") : null,
+      options?.forceFlow ? uiText("3D 力流标注 ON") : null,
     ].filter(Boolean);
     ctx.fillStyle = "#8C96A8";
     ctx.font = '18px "JetBrains Mono", "Microsoft YaHei", monospace';
@@ -1876,7 +2009,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
         const x = margin + idx * (sceneWidth / 2) + 16;
         ctx.fillStyle = idx === 0 ? "#FFFFFF" : "#A0AAB8";
         ctx.font = '700 22px "Inter", "Microsoft YaHei", sans-serif';
-        ctx.fillText(`${id}  ${variantTitle(project, id)}`, x, sceneTop - 10);
+        ctx.fillText(`${id}  ${designName(variantTitle(project, id))} · ${uiText("鞋面")} ${uiText(editionName(project.variants[id]))}`, x, sceneTop - 10);
       });
     }
 
@@ -1891,7 +2024,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       ctx.fillStyle = "#38BDF8";
       ctx.font = '700 16px "JetBrains Mono", "Microsoft YaHei", monospace';
       ctx.fillText(
-        `代理模型估算 · 非实测  ·  MATERIAL: ${atssl.materialId.toUpperCase()}  ·  TOPOLOGY: ${atssl.family.toUpperCase()}  ·  DFM: ${atssl.dfm.overall.toUpperCase()}`,
+        `${uiText("代理模型估算 · 非实测")}  ·  MATERIAL: ${atssl.materialId.toUpperCase()}  ·  TOPOLOGY: ${atssl.family.toUpperCase()}  ·  DFM: ${atssl.dfm.overall.toUpperCase()}`,
         margin + 20,
         stripY + 30,
       );
@@ -1920,18 +2053,20 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     // CMF BOM Specification Table (Variant A + B Swatches)
     ctx.fillStyle = "#FFFFFF";
     ctx.font = '700 20px "Inter", "Microsoft YaHei", sans-serif';
-    ctx.fillText(`CMF 分区用料与工艺规格 (${manifest.regions.length} REGIONS)`, margin, bomTop + 22);
+    ctx.fillText(`${uiText("CMF 分区用料与工艺规格")} (${manifest.regions.length} REGIONS)`, margin, bomTop + 22);
     ctx.fillStyle = "rgba(255, 255, 255, 0.10)";
     ctx.fillRect(margin, bomTop + 34, sceneWidth, 1);
 
     const colWidth = (sceneWidth - 28) / bomCols;
-    manifest.regions.forEach((region, idx) => {
+    rows.forEach((region, idx) => {
       const col = idx % bomCols;
       const row = Math.floor(idx / bomCols);
       const x = margin + col * (colWidth + 28);
       const y = bomTop + 68 + row * 46;
-      const a = project.variants.A.assignments[region.id];
-      const b = project.variants.B.assignments[region.id];
+      const [a,b]=VARIANT_IDS.map(id=>{
+        const r=project.variants[id], value=r.assignments[region.id];
+        return {...value,color:r.foldColors?.[region.zone]??value.color};
+      });
 
       ctx.fillStyle = "#0a0d13";
       ctx.fillRect(x, y - 24, colWidth, 38);
@@ -1952,20 +2087,20 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
 
       ctx.fillStyle = "#F1F5F9";
       ctx.font = '600 16px "Inter", "Microsoft YaHei", sans-serif';
-      ctx.fillText(region.label, x + 72, y, 160);
+      ctx.fillText(uiText(region.label), x + 72, y, 160);
 
       ctx.fillStyle = "#94A3B8";
       ctx.font = '15px "JetBrains Mono", "Microsoft YaHei", monospace';
       for(const [i,entry] of [a,b].entries()){
-        const spec=[(i?"B  ":"A  ")+entry.color.toUpperCase(),MATERIALS[entry.material].label,
-          FINISHES[entry.finish].label,entry.film?.enabled?"覆膜":"",entry.print?.enabled?"胶印":"",
-          entry.materialCode,entry.process,entry.sampleId].filter(Boolean).join(" · ");
+        const spec=[(i?"B  ":"A  ")+entry.color.toUpperCase(),uiText(MATERIALS[entry.material].label),
+          uiText(FINISHES[entry.finish].label),entry.film?.enabled?uiText("覆膜"):"",entry.print?.enabled?uiText("胶印"):"",
+          entry.materialCode,entry.process,entry.sampleId,entry.recheck?uiText("待复核"):""].filter(Boolean).join(" · ");
         ctx.fillText(spec,x+238,y-9+i*17,colWidth-250);
       }
     });
 
     ctx.fillStyle="#c8d1d8";ctx.font='17px "Microsoft YaHei", sans-serif';
-    ctx.fillText("SHA-256  "+manifest.sha256+"   /   "+(atssl?"实验中底 · 代理模型":"本几何无对应力学估算"),margin,page.height-85,sceneWidth);
+    ctx.fillText("SHA-256  "+manifest.sha256+"   /   "+uiText(atssl?"实验中底 · 代理模型":"本几何无对应力学估算"),margin,page.height-85,sceneWidth);
     options?.notes?.forEach((line,i)=>ctx.fillText(line,margin,page.height-54+i*28,sceneWidth));
     return new Promise((resolve, reject) =>
       page.toBlob(blob => {
@@ -1993,7 +2128,11 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
   }
 
   return {
-    setComparison,capturePose,restorePose,setSolo,highlightRegion,
+    setComparison,capturePose,restorePose,setSolo,highlightRegion,clearHint,focusPart,suspend,batch,
+    snapshotAt(view:CmfView){
+      setView(view,{instant:true});
+      return renderer.domElement.toDataURL("image/jpeg",.96);
+    },
     snapshot(){
       render();
       return renderer.domElement.toDataURL("image/jpeg",.96);
@@ -2067,6 +2206,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     comparisonPng:()=>captureReport(comparisonPng),
     techPackPng:(options?:TechPackExportOptions)=>captureReport(()=>techPackPng(options)),
     dispose: () => {
+      stopLocale();
       disposed = true;
       controls.removeEventListener("start",clearHint);clearHint();
       cameraTimeline?.kill();
@@ -2084,6 +2224,8 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       floorDisc.material.map?.dispose();
       floorDisc.material.dispose();
       floorDisc.mesh.geometry.dispose();
+      for(const g of tailored.values())g.dispose();
+      tailored.clear();
       shadow.material.map?.dispose();
       shadow.material.dispose();
       shadow.geometry.dispose();

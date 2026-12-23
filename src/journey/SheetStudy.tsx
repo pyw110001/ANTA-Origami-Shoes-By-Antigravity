@@ -1,3 +1,4 @@
+import { uiText } from "../i18n.ts";
 import { memo, useMemo, useState, type MouseEvent } from "react";
 import { branchHeight } from "../connectedDesign.ts";
 import { edgeOutlineStatus, sheetPose, type Sheet } from "../connected.ts";
@@ -131,7 +132,7 @@ export const SheetStudy = memo(function SheetStudy({
     return (
       <svg
         role="img"
-        aria-label={flat ? "二维展开折痕" : "三维折叠投影"}
+        aria-label={uiText(flat ? "二维展开折痕" : "三维折叠投影")}
         onClick={locate}
         viewBox={[(Math.min(...x) + Math.max(...x) - w) / 2, (Math.min(...y) + Math.max(...y) - h) / 2, w, h].join(
           " ",
@@ -161,8 +162,8 @@ export const SheetStudy = memo(function SheetStudy({
     <div className={"sheet-study" + (compact ? " compact" : "")}>
       {!compact && (
         <div className="projection-head">
-          <strong>母型展开 · 2D CREASE</strong>
-          <strong>折叠投影 · 3D FOLD</strong>
+          <strong>{uiText("母型展开 · 2D CREASE")}</strong>
+          <strong>{uiText("折叠投影 · 3D FOLD")}</strong>
         </div>
       )}
       <SpotlightCard className="sheet-pair-frame">
@@ -172,14 +173,14 @@ export const SheetStudy = memo(function SheetStudy({
         </div>
       </SpotlightCard>
       <div className="sheet-caption">
-        <b>山折</b>
-        <b>谷折</b>
-        <b>共边</b>
-        <span className="sheet-legend-bound">边界</span>
+        <b>{uiText("山折")}</b>
+        <b>{uiText("谷折")}</b>
+        <b>{uiText("共边")}</b>
+        <span className="sheet-legend-bound">{uiText("边界")}</span>
         <button
           type="button"
           className="tool-mini"
-          aria-label="上一条折痕"
+          aria-label={uiText("上一条折痕")}
           onClick={() =>
             choose(edges[(edges.findIndex((v) => v.k === selected) - 1 + edges.length) % edges.length].k)
           }
@@ -189,31 +190,31 @@ export const SheetStudy = memo(function SheetStudy({
         <button
           type="button"
           className="tool-mini"
-          aria-label="下一条折痕"
+          aria-label={uiText("下一条折痕")}
           onClick={() => choose(edges[(edges.findIndex((v) => v.k === selected) + 1) % edges.length].k)}
         >
           ›
         </button>
         {edge && (
           <span className="sheet-edge-info" aria-live="polite">
-            {labels[edge.assignment]} · {edge.faces.map((f) => sheet.cells[sheet.faces[f].cell].id).join(" / ")} ·{" "}
-            {REGION_NAME[sheet.cells[sheet.faces[edge.faces[0]].cell].region]}
+            {uiText(labels[edge.assignment])} · {uiText(edge.faces.map((f) => sheet.cells[sheet.faces[f].cell].id).join(" / "))} ·{" "}
+            {uiText(REGION_NAME[sheet.cells[sheet.faces[edge.faces[0]].cell].region])}
           </span>
         )}
       </div>
       {!compact && (
         <div className="sheet-tools">
           <label>
-            旋转 <input type="range" min="-90" max="90" value={angle} onChange={(e) => setAngle(+e.target.value)} />
+            {uiText("旋转")} <input type="range" min="-90" max="90" value={angle} onChange={(e) => setAngle(+e.target.value)} />
           </label>
           <label>
-            放大{" "}
+            {uiText("放大")}{" "}
             <input type="range" min="1" max="3" step=".1" value={zoom} onChange={(e) => setZoom(+e.target.value)} />
           </label>
           <span className="sheet-metrics">
-            高度 <DecryptedMetric value={pose.height} decimals={1} suffix=" mm" /> · 展宽{" "}
+            {uiText("高度")} <DecryptedMetric value={pose.height} decimals={1} suffix=" mm" /> {uiText("· 展宽")}{" "}
             <DecryptedMetric value={pose.width} decimals={1} suffix=" mm" /> ·{" "}
-            <DecryptedMetric value={bad.length} decimals={0} suffix=" 条越界边" />
+            <DecryptedMetric value={bad.length} decimals={0} suffix={uiText(" 条越界边")} />
           </span>
         </div>
       )}
