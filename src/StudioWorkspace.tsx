@@ -1,3 +1,5 @@
+import {studyFor} from './study/registry.ts';
+import {OriginButton} from "./study/Origins.tsx";
 import { uiText, builtIn } from "./i18n.ts";
 import { useState, useRef, useLayoutEffect } from "react";
 import {
@@ -15,9 +17,10 @@ import {
 import { Drawer, Menu, Lens, QuickViews, FoldIcon } from "./StudioControls.tsx";
 import { editionName } from "./cmf/foldColors.ts";
 import { WorkbenchShell, type WorkbenchBindings, type Flow } from "./WorkbenchShell.tsx";
-import { FOLD_ENTRIES, WIDE_WATERBOMB, type FoldEntry } from "./cmf/cmfCatalog.ts";
+import { lineup, type FoldEntry } from "./cmf/cmfCatalog.ts";
 import { designName, FOLD_NAMES, shoeFold, type CmfProject, type CmfView, type CmfManifest } from "./cmf/cmfProject.ts";
-import { FOLD_TELEMETRY } from "./journey/journeyData.ts";
+import { findTrace } from "./journey/journeyData.ts";
+import {featuresFor,viewFor} from "./study/appearance.ts";
 import { survey, type Candidate } from "./review.ts";
 import {
   studio,
@@ -31,7 +34,7 @@ import {
   tasks,
   type Plan,
 } from "./portfolio.ts";
-import { StudioStage, Swatches, strategies, sameColor, sheet } from "./StudioStage.tsx";
+import { StudioStage, Swatches, strategyFor, sameColor, sheet } from "./StudioStage.tsx";
 import { Delivery } from "./Proposal.tsx";
 import { AnimatedPanel, DecryptedMetric, FlipTabs, MagneticButton } from "./ui/bits/index.ts";
 export { PresentationDeck } from "./Proposal.tsx";
@@ -71,7 +74,9 @@ export function StudioWorkspace(props: StudioProps) {
 }
 export function rangeLabel(manifest: CmfManifest, region: string) {
   const fold = shoeFold(manifest);
-  const linked = fold ? FOLD_TELEMETRY[fold].interactiveFeatures.filter((f) => f.region === region) : [];
+  const linked = fold ? featuresFor(manifest).filter((f) => f.region === region) : [];
+  const record=studyFor(manifest);
+  if (record&&region==="midsole.folds")return record.zones[0].id+" – "+record.zones.at(-1)!.id;
   return linked.length > 1
     ? linked.map((f) => f.label).join("、")
     : (manifest.regions.find((r) => r.id === region)?.label ?? region);
@@ -95,7 +100,9 @@ function Home({
   confirm,
 }: StudioProps & { confirm: { current: (() => void) | null } }) {
   const [wide, setWide] = useState(flow.wide);
-  const forms = FOLD_ENTRIES.map((e, i) => (i === 0 && wide ? { ...e, asset: WIDE_WATERBOMB } : e));
+  const [archive,setArchive]=useState(!!findTrace(project.asset.manifest));
+  const forms=lineup(wide,archive);
+  const [blue,setBlue]=useState(!archive && flow.variant!=="B");
   const [idx, setIdx] = useState(
     Math.max(
       0,
@@ -111,9 +118,9 @@ function Home({
   const dialog = useRef<HTMLDialogElement>(null);
   const { brief } = studio(flow.book),
     form = forms[idx],
-    spec = strategies[form.key];
+    spec = strategyFor(form);
   const manifest = form.asset.manifest,
-    features = FOLD_TELEMETRY[form.key].interactiveFeatures;
+    features = featuresFor(manifest);
   const feature = features.find((f) => f.id === focus) ?? features.find((f) => f.id === spec.feature)!;
   const sha = manifest.sha256;
   const reason = plan(flow.book, sha).reason || spec.reason;
@@ -127,10 +134,10 @@ function Home({
     setFocus(id);
     if (id)
       setView(
-        id === "diamond-fore" ? "fore" : id === "diamond-heel" ? "detail" : strategies[forms[i].key].view,
+        viewFor(id,strategyFor(forms[i]).view),
       );
   }
-  const apply = () => flow.design(form.asset, focus, feature.region, view, reason, wide, camera.current);
+  const apply = () => flow.design(form.asset, focus, feature.region, view, reason, wide, camera.current,archive?undefined:blue?"A":"B");
   const designFeature = () =>
     flow.design(
       form.asset,
@@ -139,7 +146,7 @@ function Home({
       focus ? view : spec.view,
       reason,
       wide,
-      focus ? camera.current : undefined,
+      focus ? camera.current : undefined, archive?undefined:blue?"A":"B",
     );
   useLayoutEffect(() => {
     confirm.current = apply;
@@ -153,7 +160,7 @@ function Home({
       setGuide(true);
       return;
     }
-    const options = FOLD_TELEMETRY[forms[i].key].interactiveFeatures.filter((f) => f.region === r);
+    const options = featuresFor(forms[i].asset.manifest).filter((f) => f.region === r);
     select(i, options.length === 1 ? options[0].id : "");
     if (options.length) setGuide(true);
   };
@@ -166,17 +173,23 @@ function Home({
         <p>{brief.goal.includes("·") ? builtIn(brief.goal, [defaultBrief.goal]).split("·").slice(1).join("·") : builtIn(brief.words,[defaultBrief.words])}</p>
       </div>
       <div className="sa-top">
+        <OriginButton open={()=>flow.origins(form.key,wide)}/>
         <Menu
           title={uiText("比较条件")}
           align="edge"
           label={
             <>
-              <i className="sa-graphite" />
-              {uiText("石墨灰通勤")} <ChevronDown size={15} />
+              <i className="sa-graphite" style={!archive&&blue?{background:"linear-gradient(150deg,#bcefe9,#4687a0)"}:undefined}/>
+              {uiText(archive?"GH 旧版":blue?"海雾蓝":"石墨灰通勤")} <ChevronDown size={15} />
             </>
           }
         >
           <p>{uiText("三款鞋使用相同配方、机位和灯光")}</p>
+          {!archive&&<label>{uiText("配色")}<select aria-label={uiText("配色")} value={blue?"ocean":"graphite"} onChange={e=>setBlue(e.target.value==="ocean")}>
+            <option value="ocean">{uiText("海雾蓝")}</option><option value="graphite">{uiText("石墨灰通勤")}</option>
+          </select></label>}
+          <label>{uiText("几何版本")}<select aria-label={uiText("几何版本")} value={archive?"61":"70"} onChange={e=>{setArchive(e.target.value==="61");setFocus("");setBlue(true);setView("oblique")}}>
+            <option value="70">07 · {uiText("原案重建与衍生")}</option><option value="61">06 · {uiText("GH 旧版")}</option></select></label>
           <label>
             {uiText("水雷折腰窗")}
             <select aria-label={uiText("腰窗")} value={String(+wide)} onChange={(e) => setWide(!!+e.target.value)}>
@@ -192,7 +205,7 @@ function Home({
       </div>
       <div className="sa-triplet">
         <StudioStage
-          items={sameColor(forms, hot)}
+          live items={sameColor(forms, hot, !archive&&blue)}
           view={view}
           reset={reset}
           lighting={flow.lighting}
@@ -216,7 +229,7 @@ function Home({
                 {uiText(f.label)}
                 {idx === i && <Check size={16} />}
               </b>
-              <span>{uiText(["后跟腰窗" + (wide ? " · 1.12×" : ""), "连续折带", "菱形折面"][i])}</span>
+              <span>{uiText(archive?["后跟腰窗","连续折带","菱形折面"][i]:["前掌三窗与后跟单窗","双排连续斜折带","错排菱面与交替三角窗"][i])}{!i&&wide?" · 1.12×":""}</span>
             </button>
           ))}
         </div>

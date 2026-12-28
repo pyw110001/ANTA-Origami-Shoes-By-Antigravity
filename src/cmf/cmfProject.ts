@@ -1,3 +1,4 @@
+import { studyFor, studyEdition, records } from "../study/registry.ts";
 import {displayLabel, type Language} from "../i18n.ts";
 import { foldRows, validateDetails, foldRegion, type studioEdition } from "./foldColors.ts";
 export const CMF_FORMAT = "water-bomb-cmf";
@@ -85,7 +86,7 @@ export interface CmfManifest {
     displacementMm: number;
   };
   assembly?: CmfAssembly;
-  orientation: { unit: "m"; up: "+Y"; toe: "+X"; lateral: "+Z" };
+  orientation: { unit: "m"; up: "+Y"; toe: "+X"; lateral: "+Z"|"-Z" };
   dimensionsMm: { length: number; width: number; height: number };
   regions: CmfRegion[];
 }
@@ -183,7 +184,7 @@ export const taskStates = ["待确认","已送样","已验证","需修改"] as c
 export type TrialTask = { status: typeof taskStates[number]; owner:string; sample:string; date:string; record:string };
 export interface CmfVariant {
   foldColors?:Record<string,string>;
-  detailEdition?:typeof studioEdition;
+  detailEdition?:typeof studioEdition|typeof studyEdition;
   series?: string;
   bridge?: BridgeFacetAccentOptions;
   tasks?: Record<string,TrialTask>;
@@ -276,7 +277,7 @@ export function readCmfManifest(value: unknown): CmfManifest {
   const source = object(raw.source);
   const orientation = object(raw.orientation);
   if (orientation.unit !== "m" || orientation.up !== "+Y" || orientation.toe !== "+X" ||
-      orientation.lateral !== "+Z") {
+      (orientation.lateral !== "+Z" && !(orientation.lateral==="-Z" && version===2 && records.some(r=>r.sha256===raw.sha256)))) {
     throw new Error("GLB 应以米为单位，+Y 向上、+X 指向鞋头、+Z 指向外侧。");
   }
   const dimensions = object(raw.dimensionsMm);
@@ -322,7 +323,7 @@ export function readCmfManifest(value: unknown): CmfManifest {
   if (version === 2 && (!regions.some(isUpperRegion) || !regions.some(region => region.kind === "sole"))) {
     throw new Error("整鞋的分区表应包含鞋面与鞋底。");
   }
-  return {
+  const manifest:CmfManifest = {
     format: CMF_ASSET_FORMAT,
     version,
     id: checkedText(raw.id, "资产编号", ID),
@@ -336,7 +337,7 @@ export function readCmfManifest(value: unknown): CmfManifest {
       displacementMm: number(source.displacementMm, "下压位移", 0, 100),
     },
     ...(version === 2 ? { assembly: readAssembly(raw.assembly) } : {}),
-    orientation: { unit: "m", up: "+Y", toe: "+X", lateral: "+Z" },
+    orientation: { unit: "m", up: "+Y", toe: "+X", lateral: orientation.lateral as "+Z"|"-Z" },
     dimensionsMm: {
       length: number(dimensions.length, "模型长度", 0.1, 1500),
       width: number(dimensions.width, "模型宽度", 0.1, 1500),
@@ -344,6 +345,9 @@ export function readCmfManifest(value: unknown): CmfManifest {
     },
     regions,
   };
+  if (records.some(r=>r.sha256===manifest.sha256) && !studyFor(manifest))
+    throw new Error("重建模型与来源记录不符。");
+  return manifest;
 }
 
 const UPPER_COLORS: Record<string, [string, string]> = {
@@ -1411,6 +1415,8 @@ export function applyPalettePreset(
 }
 
 export function shoeFold(manifest: CmfManifest): ShoeFold | undefined {
+  const study=studyFor(manifest);
+  if(study)return study.family;
   const revision = manifest.assembly?.soleRevision ?? manifest.revision;
   switch (revision) {
     case "gh-super-a-wb-01":
@@ -1452,6 +1458,7 @@ export function newCmfProject(asset: CmfAsset): CmfProject {
   const fold = shoeFold(asset.manifest);
   const variant = (id: VariantId, name: string): CmfVariant => ({
     name,
+    ...(studyFor(asset.manifest)?{detailEdition:studyEdition}:{}),
     assignments: Object.fromEntries(asset.manifest.regions.map(region => [region.id, newAssignment(region, id, whole, fold)])),
     patternRecipe: defaultPatternRecipe(id),
   });
@@ -1624,7 +1631,7 @@ export function writeCmfProject(project: CmfProject): string {
   return JSON.stringify(project, null, 2) + "\n";
 }
 
-const stockNames = new Set<string>(["石墨通勤","暖砂都市","雾橄榄","新方向", "方案 A", "方案 B",
+const stockNames = new Set<string>(["海雾蓝","石墨通勤","暖砂都市","雾橄榄","新方向", "方案 A", "方案 B",
   ...CMF_PALETTE_PRESETS.flatMap(p=>[p.name,p.shortName])]);
 export function designName(name:string, language?:Language) {
   return stockNames.has(name) ? displayLabel(name,language) : name;
@@ -1637,6 +1644,7 @@ export function variantTitle(project: CmfProject, variant: VariantId): string {
 export function cmfMaterialsCsv(project: CmfProject, extra?: {language?:Language;role?:string;headers:string[]; values:(id:VariantId,region:string)=>string[]}, ids:readonly VariantId[]=VARIANT_IDS): string {
   const { manifest } = project.asset;
   const assembly = manifest.assembly;
+  const study = studyFor(manifest);
   const headers = [
     "方案", "方案名称", "几何版号", "GLB SHA-256", "结构源文件", "结构源方案", "下压位移_mm", "部位编号", "部位",
     "颜色_sRGB", "预览材质", "纹理周期_mm", "表面效果", "渲染粗糙度", "材料编号", "表面工艺", "实物样号",
@@ -1644,6 +1652,7 @@ export function cmfMaterialsCsv(project: CmfProject, extra?: {language?:Language
   if (assembly) headers.push("鞋底版号", "鞋面版号", "鞋身分区", "织纹方向_deg", "织纹凹凸",
     "覆膜", "覆膜罩色_sRGB", "罩色强度", "覆膜光泽", "胶印", "胶印颜色_sRGB", "胶印光泽", "胶印凸感");
   headers.push("鞋面展示版","局部编号","配色范围");
+  if(study) headers.push("推导性质","参考页码","纸样角度_deg","纸样 SHA-256","生成脚本组 SHA-256","几何证据");
   if(extra) headers.push(...extra.headers);
   const rows = ids.flatMap(id => manifest.regions.flatMap(region => {
     const variant=project.variants[id];
@@ -1661,12 +1670,15 @@ export function cmfMaterialsCsv(project: CmfProject, extra?: {language?:Language
       film ? (film.enabled ? "启用" : "关闭") : "", film?.tint ?? "", film?.strength ?? "", film?.gloss ?? "",
       print ? (print.enabled ? "启用" : "关闭") : "", print?.color ?? "", print?.gloss ?? "", print?.relief ?? "");
     row.push(variant.detailEdition??'original',part?.id??'',part?(part.local?'独立色':'联动'):'整区');
+    if(study) row.push(study.family==="waterbomb"?"原案外形重建":"衍生设计", "P. " + study.referencePages,
+      (study.family==="waterbomb"?"q":study.family==="miura"?"θ":"α")+" = "+study.paper.degrees,
+      study.paperSha,study.sourceHash,"无载网格 · 性能待实样验证");
     if(extra) row.push(...extra.values(id,region.id));
     return row;
     });
   }));
   const language=extra?.language??"zh";
-  const labels = new Set(["方案","结构源方案","部位","预览材质","表面效果","鞋身分区","覆膜","胶印","配色范围","来源","力学依据","决策","样板状态","防尘膜","防尘膜候选"]);
+  const labels = new Set(["方案","结构源方案","部位","预览材质","表面效果","鞋身分区","覆膜","胶印","配色范围","推导性质","几何证据","来源","力学依据","决策","样板状态","防尘膜","防尘膜候选"]);
   const switches = new Set(["覆膜","胶印","防尘膜","防尘膜候选"]);
   // Never translate identifiers, sample numbers, project notes or process descriptions.
   return "\ufeff" + [headers, ...rows].map((row,index) => row.map((raw,col) => {

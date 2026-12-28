@@ -1,3 +1,4 @@
+import {studyFor} from "./study/registry.ts";
 import { uiText, builtIn, getLanguage } from "./i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -28,7 +29,7 @@ import {
   StudioStage,
   studioView,
   sameColor,
-  strategies,
+  strategyFor,
   views,
   Swatches,
   type Sheet,
@@ -67,7 +68,7 @@ function content(props: StudioProps) {
     p = plan(flow.book, sha);
   const list = ordered(flow.book, sha, true),
     c = list[0],
-    spec = fold ? strategies[fold] : undefined;
+    spec = fold ? strategyFor({key:fold,label:fold,asset:project.asset}) : undefined;
   return {
     m,
     sha,
@@ -183,17 +184,17 @@ function Slide({
               {forms.map((f) => (
                 <div key={f.key}>
                   <b>
-                    {uiText(f.label)} · {uiText(strategies[f.key].aim)}
+                    {uiText(f.label)} · {uiText(strategyFor(f).aim)}
                   </b>
                   <p>
-                    {uiText(strategies[f.key].focus)}
+                    {uiText(strategyFor(f).focus)}
                     {uiText(f.key === "waterbomb" ? (flow.wide ? " · 1.12×" : " · 1.00×") : "")}
                   </p>
                 </div>
               ))}
             </div>
             <p>
-              {uiText("石墨灰同色对照 /")}　{uiText(name)}　{p.reason && p.reason !== spec?.reason ? p.reason : uiText(spec?.reason || "独立实验装配，三款 GH 仅作造型参照。")}
+              {uiText(studyFor(forms[0].asset.manifest)?"海雾蓝同色对照 /":"石墨灰同色对照 /")}　{uiText(name)}　{p.reason && p.reason !== spec?.reason ? p.reason : uiText(spec?.reason || "独立实验装配，三款 GH 仅作造型参照。")}
             </p>
           </>
         )}
@@ -203,6 +204,7 @@ function Slide({
             <div>
               <h3>{uiText(spec?.focus ?? "实验中底")}</h3>
               <h4>{uiText(spec?.words)}</h4>
+              {studyFor(m)&&<p>{uiText(studyFor(m)?.family==="waterbomb"?"P.24–30 · 水雷折外形重建":"P.24–30 · 共用鞋楦上的衍生设计")}　{uiText("性能待实样验证")}</p>}
               <p>{uiText(spec?.color ?? "从分区用色与织纹衔接观察结构层次。")}</p>
               <p>{uiText(spec?.upper)}</p>
               <p>{uiText(spec?.risk)}</p>

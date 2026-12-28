@@ -4,8 +4,9 @@ const fs = require("fs"),
 // Run from the project root. Playwright is an optional QA dependency.
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const tag = process.argv[2] || "web";
-if (!["web", "offline", "baseline", "performance", "fixed"].includes(tag))
-  throw new Error("Expected web, offline, baseline, performance or fixed");
+if (!["web", "offline", "baseline", "performance", "fixed", "study-web", "study-offline"].includes(tag))
+  throw new Error("Expected web, offline, study-web, study-offline, baseline, performance or fixed");
+const rebuilt = tag.startsWith("study-");
 fs.mkdirSync("output/playwright", { recursive: true });
 const dir = process.cwd();
 process.chdir("output/playwright");
@@ -61,7 +62,7 @@ process.chdir("output/playwright");
       a = (label) => page.getByLabel(label, { exact: true }).first(),
       nav = (i) => el(".design-stage-tabs button").nth(i).click();
     const open = async () => {
-      if (tag === "offline") {
+      if (tag.endsWith("offline")) {
         await page.unroute("**/*");
         await page.route(/^https?:/, (route) => route.abort());
         await page.goto(pathToFileURL(path.resolve("../../dist-offline/index.html")).href);
@@ -84,7 +85,7 @@ process.chdir("output/playwright");
       assert.equal(await el(".atelier").getAttribute("data-light"), "dark-rim");
       assert.equal(await el(".sa-names button").first().getAttribute("aria-pressed"), "true");
       assert.equal((await el(".sa-primary").first().innerText()).trim(), "Choose Waterbomb");
-      assert.ok((await el(".sa-top").innerText()).includes("Graphite Commute"));
+      assert.ok((await el(".sa-top").innerText()).includes("Sea Mist"));
       if (!benchMode) await ss("english");
       await switchLanguage("zh-CN", ready);
       assert.equal(await el(".atelier").getAttribute("data-light"), "dark-rim");
@@ -100,6 +101,14 @@ process.chdir("output/playwright");
       }
       await a("影棚灯光").click();
       await click("白棚");
+      // Retain the full GH 6.1 regression against its original face/vertex counts.
+      // study-web and study-offline exercise the new seven-series models.
+      if (tag !== "performance" && !rebuilt) {
+        await a("比较条件").click();
+        await a("几何版本").selectOption("61");
+        await page.keyboard.press("Escape");
+        await el(ready).first().waitFor();
+      }
       await el(".sa-names button").nth(2).click();
       await el("dialog[open]").waitFor();
       await page.keyboard.press("Escape");
@@ -316,7 +325,7 @@ process.chdir("output/playwright");
           await wait(850);
           if (i === 1 && tag !== "baseline") {
             await a("选择部位").click();
-            await click("桥脚过渡折面");
+            await click("错排吉村菱面");
             await wait(3800);
           }
           if (i === 1 && tag === "baseline")
@@ -395,7 +404,8 @@ process.chdir("output/playwright");
       await el(".cmf-canvas canvas").waitFor();
       await wait(300);
       const origin = await el(".cmf-canvas canvas").boundingBox();
-      await page.mouse.click(487, 402);
+      if (rebuilt) await page.mouse.click(485, 463);
+      else await page.mouse.click(487, 402);
       await wait(350);
       await el(".sa-scope").waitFor();
       console.log("direct pick ok");
@@ -438,7 +448,40 @@ process.chdir("output/playwright");
       const file = await dl("colored.glb", () => click("导出烘焙 GLB (.glb)"));
       const data = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString());
       const geom = data.meshes[data.nodes.find((n) => n.name === "cmf_midsole_folds").mesh].primitives[0];
-      assert.equal(data.accessors[geom.attributes.COLOR_0].count, 240);
+      const record =
+        rebuilt &&
+        require("../src/study/assets/construction.json").records.find((r) => r.family === "yoshimura");
+      const vertices = rebuilt ? record.zones.reduce((n, z) => n + z.count * 3, 0) : 240;
+      assert.equal(data.accessors[geom.attributes.COLOR_0].count, vertices);
+      for (const shape of data.meshes)
+        for (const prim of shape.primitives) {
+          const mat = data.materials[prim.material];
+          assert.ok(
+            !mat.extensions?.KHR_materials_emissive_strength || mat.emissiveFactor?.some((c) => c !== 0),
+          );
+          if (mat.normalTexture)
+            assert.equal(
+              data.accessors[prim.attributes.TANGENT]?.count,
+              data.accessors[prim.attributes.POSITION].count,
+            );
+        }
+      if (rebuilt) {
+        const knit = data.meshes[data.nodes.find((n) => n.name === "cmf_upper_lateral").mesh].primitives[0];
+        const attr = data.accessors[knit.attributes.COLOR_0],
+          v = data.bufferViews[attr.bufferView];
+        const values = new Float32Array(
+          file.buffer,
+          file.byteOffset + 28 + file.readUInt32LE(12) + (v.byteOffset || 0) + (attr.byteOffset || 0),
+          attr.count * 3,
+        );
+        assert.equal(attr.componentType, 5126);
+        assert.equal(attr.type, "VEC3");
+        assert.ok(values.every((x) => Number.isFinite(x) && x >= 0 && x <= 1));
+        assert.ok(
+          values.some((x, j) => j % 3 === 0 && values[j + 2] - x > 0.12),
+          "Missing Sea Mist gradient",
+        );
+      }
       console.log("baked GLB", file.length, data.nodes.find((n) => n.extras?.upper)?.extras);
 
       // Re-open the downloaded file in Three's independent glTF loader, without any workbench shaders.
@@ -451,6 +494,11 @@ process.chdir("output/playwright");
             contentType: "text/html",
             body: '<script type="importmap">{"imports":{"three":"/build/three.module.js"}}</script>',
           });
+        if (url.pathname === "/original.glb" && rebuilt)
+          return route.fulfill({
+            path: path.join(dir, "src/study/assets", record.revision + ".glb"),
+            contentType: "model/gltf-binary",
+          });
         if (url.pathname === "/sample.glb")
           return route.fulfill({ body: file, contentType: "model/gltf-binary" });
         const base = path.join(dir, "node_modules", "three");
@@ -460,24 +508,60 @@ process.chdir("output/playwright");
         return route.fulfill({ path: target, contentType: "application/javascript" });
       });
       await inspector.goto("http://127.0.0.1:48768/");
-      const restored = await inspector.evaluate(async () => {
-        const { GLTFLoader } = await import("/examples/jsm/loaders/GLTFLoader.js");
-        const { Color } = await import("three");
-        const { scene } = await new GLTFLoader().loadAsync("/sample.glb");
-        const mesh = scene.getObjectByName("cmf_midsole_folds"),
-          v = mesh.geometry.getAttribute("color");
-        return [
-          v.count,
-          ...[0, 119, 120, 239].map((i) => new Color().fromBufferAttribute(v, i).getHexString()),
-          scene.getObjectByName("cmf_upper_laces").geometry.getAttribute("position").count,
-          mesh.visible,
-        ];
-      });
+      const restored = await inspector.evaluate(
+        async (zones) => {
+          const { GLTFLoader } = await import("/examples/jsm/loaders/GLTFLoader.js");
+          const { Color } = await import("three");
+          const { scene } = await new GLTFLoader().loadAsync("/sample.glb");
+          const mesh = scene.getObjectByName("cmf_midsole_folds"),
+            v = mesh.geometry.getAttribute("color");
+          // The study carries baked occlusion. Compare each vertex in linear RGB
+          // against the source mesh, including both boundaries of every zone.
+          let samples = [0, 119, 120, 239];
+          let base;
+          if (zones) {
+            const original = await new GLTFLoader().loadAsync("/original.glb");
+            base = original.scene.getObjectByName("cmf_midsole_folds").geometry.getAttribute("color");
+            const last = zones[0].count * 3;
+            samples = [0, last - 1, last, v.count - 1];
+            for (const z of zones) {
+              const expected = new Color(z.id === "Y01" ? "#c47b43" : "#f5f8fa");
+              for (let i = z.first * 3; i < (z.first + z.count) * 3; i++) {
+                const read = new Color().fromBufferAttribute(v, i),
+                  ao = new Color().fromBufferAttribute(base, i);
+                const target = new Color().copy(expected).multiply(ao);
+                if (["r", "g", "b"].some((k) => Math.abs(read[k] - target[k]) > 0.00001))
+                  throw new Error(
+                    "Baked mismatch " +
+                      z.id +
+                      " #" +
+                      i +
+                      " " +
+                      read.getHexString() +
+                      " vs " +
+                      target.getHexString(),
+                  );
+              }
+            }
+          }
+          return [
+            v.count,
+            ...samples.map((i) => {
+              const color = new Color().fromBufferAttribute(v, i);
+              if (base) color.multiplyScalar(1 / base.getX(i));
+              return color.getHexString();
+            }),
+            scene.getObjectByName("cmf_upper_laces").geometry.getAttribute("position").count,
+            mesh.visible,
+          ];
+        },
+        rebuilt ? record.zones : null,
+      );
       console.log("glTF reloaded", restored);
-      assert.deepEqual(restored.slice(0, 3), [240, "c47b43", "c47b43"]);
+      assert.deepEqual(restored.slice(0, 3), [vertices, "c47b43", "c47b43"]);
       assert.equal(restored[3], restored[4]);
       assert.notEqual(restored[4], "c47b43");
-      assert.equal(restored[5], 2780);
+      assert.equal(restored[5], rebuilt ? 2772 : 2780);
       assert.ok(restored[6]);
       await inspector.close();
       await menu();
@@ -523,6 +607,11 @@ process.chdir("output/playwright");
       assert.ok((await el(".sa-sheet table").innerText()).toLowerCase().includes("#c47b43"));
       await ss("bom");
       const csv2 = String(await dl("primary.csv", () => click("主推用料表")));
+      if (rebuilt) {
+        assert.equal(archive.currentSha, record.sha256);
+        for (const s of [record.sha256, record.sourceHash, record.paperSha, record.revision])
+          assert.ok(csv2.includes(s), s);
+      }
       assert.ok(csv2.includes(v2) && csv2.includes("Y01") && csv2.includes("#c47b43") && !csv2.includes(v1));
       await page.evaluate(() => (window.simulate = true));
       await clickPrint();

@@ -75,9 +75,13 @@ export function bindFoldMaterial(
 export function bakeFoldColors(geo: BufferGeometry, zones: readonly FoldZone[], recipe: CmfVariant) {
   const result = geo.clone();
   const colors = new Float32Array(geo.getAttribute("position").count * 3);
+  const occlusion=geo.getAttribute("color");
   for (const zone of zones) {
     const color = new Color(zoneColor(recipe, zone));
-    for (let v = zone.first * 3; v < (zone.first + zone.count) * 3; v++) color.toArray(colors, v * 3);
+    for (let v = zone.first * 3; v < (zone.first + zone.count) * 3; v++){
+      color.toArray(colors,v*3);
+      if(occlusion) for(let j=0;j<3;j++)colors[v*3+j]*=occlusion.getComponent(v,j);
+    }
   }
   result.setAttribute("color", new BufferAttribute(colors, 3));
   return result;

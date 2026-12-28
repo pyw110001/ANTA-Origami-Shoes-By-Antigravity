@@ -3,11 +3,12 @@ import { Menu } from "./StudioControls.tsx";
 import { Play, AlignJustify } from "lucide-react";
 import { mainRoutes, type Theme } from "./workflow.ts";
 import { type Book, type Review, type Candidate } from "./review.ts";
-import type { CmfProject, VariantId, CmfAsset } from "./cmf/cmfProject.ts";
+import type { CmfProject, VariantId, CmfAsset, ShoeFold } from "./cmf/cmfProject.ts";
 import type { StudioLighting } from "./motion/gsapSetup.ts";
 
 const chapters = ["鞋型选评", "CMF 设计", "方案对比", "提案交付"];
 export interface Flow {
+  origins:(family:ShoeFold,wide?:boolean)=>void;
   forceFlow: boolean;
   toggleForce: () => void;
   setBook: import("react").Dispatch<import("react").SetStateAction<Book>>;
@@ -19,6 +20,7 @@ export interface Flow {
     reason?: string,
     wide?: boolean,
     pose?: Flow["camera"]["current"],
+    variant?: VariantId,
   ) => void;
   camera: { current: ReturnType<import("./cmf/cmfViewer.ts").CmfViewer["capturePose"]> | undefined };
   feature: string;

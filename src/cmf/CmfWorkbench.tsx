@@ -1,3 +1,5 @@
+import {OriginButton} from "../study/Origins.tsx";
+import { studyFor } from "../study/registry.ts";
 import {designName} from "./cmfProject.ts";
 import { uiText, getLanguage } from "../i18n.ts";
 import {DesignRail,RangeHint,Samples,Tasks} from "./DesignRail.tsx";
@@ -32,7 +34,7 @@ import {
 } from "./cmfProject.ts";
 import { createCmfViewer, type CmfViewer } from "./cmfViewer.ts";
 import { activeExperiment, reviewCsv, geometryTitle, draftKey, emptyReview } from "../review.ts";
-import { WIDE_WATERBOMB, FOLD_ENTRIES, type FoldEntry } from "./cmfCatalog.ts";
+import { openingAsset, type FoldEntry } from "./cmfCatalog.ts";
 import "./cmf.css";
 
 const REVEAL_STAGES: readonly { id: CmfRevealStage; label: string }[] = [
@@ -248,7 +250,7 @@ export function CmfWorkbench({
   const canUndo = activeHistory.past.length > 0;
   const canRedo = activeHistory.future.length > 0;
 
-  const regionLabel = (item: CmfRegion) => foldRegionLabel(fold, item.id, item.label);
+  const regionLabel = (item: CmfRegion) => studyFor(manifest) ? item.label : foldRegionLabel(fold, item.id, item.label);
   const activeRegionLabel = regionLabel(region);
   const stableKey = variant + "/" + region.id + "/" + manifest.sha256;
   const isTrim = region.kind === "trim";
@@ -740,7 +742,9 @@ export function CmfWorkbench({
       </select>
     </label>
     {activeZone?<button onClick={()=>{if(recipe.foldColors?.[activeZone.id])change(paintZone(recipe,activeZone.id));setLocal("")}}>{uiText("恢复联动")}</button>:
-      <button disabled={!connected.length} onClick={()=>viewer.current?.highlightRegion(variant,region.id,connected)}>{uiText(connected.map(z=>z.name).join(" · ")||"全部独立")}</button>}
+      <button disabled={!connected.length} title={connected.map(z=>uiText(z.name)).join(" · ")} onClick={()=>viewer.current?.highlightRegion(variant,region.id,connected)}>
+        {studyFor(manifest)&&connected.length ? connected.map(z=>z.id).join(" · ") : uiText(connected.map(z=>z.name).join(" · ")||"全部独立")}
+      </button>}
     {observed&&!activeZone&&!recipe.foldColors?.[observed.id]&&<button onClick={()=>chooseZone(observed.id)}>{uiText("只改此处")}</button>}
     {recipe.foldColors&&<button onClick={()=>{change({...recipe,foldColors:undefined});setLocal("")}}>{uiText("全部联动")}</button>}
   </div>;
@@ -779,9 +783,9 @@ export function CmfWorkbench({
           <Menu title={uiText("切换鞋型与显示方式")} label={<>{uiText(compareForms?"三款同色":proceduralActive?"实验中底":fold?FOLD_NAMES[fold]:"导入模型")}<ChevronDown size={19}/></>}>
            {forms.map(f=><button key={f.key} aria-pressed={!compareForms&&fold===f.key} onClick={()=>chooseForm(f.asset)}>{uiText(f.label)}</button>)}
            {flow.labAsset&&<button onClick={()=>chooseForm(flow.labAsset!)}>{uiText("参数化中底")}</button>}
-           {(compareForms||fold==="waterbomb")&&<button onClick={()=>compareForms?flow.setWide(!flow.wide):chooseForm(flow.wide?FOLD_ENTRIES[0].asset:WIDE_WATERBOMB)}>{uiText("切换腰窗 ·")} {uiText(flow.wide?"1.12×":"1.00×")}</button>}
+           {(compareForms||fold==="waterbomb")&&<button onClick={()=>compareForms?flow.setWide(!flow.wide):chooseForm(openingAsset(project.asset,!flow.wide))}>{uiText("切换腰窗 ·")} {uiText(flow.wide?"1.12×":"1.00×")}</button>}
            <hr/>
-           {zones.length>0&&!compareForms&&<button onClick={()=>{flow.setBook(b=>freeze(b,project,variant,region.id));change({...recipe,detailEdition:recipe.detailEdition?undefined:studioEdition})}}>{uiText("鞋面 ·")} {uiText(editionName(recipe))}　{uiText("切换")}</button>}
+           {zones.length>0&&!compareForms&&!studyFor(manifest)&&<button onClick={()=>{flow.setBook(b=>freeze(b,project,variant,region.id));change({...recipe,detailEdition:recipe.detailEdition?undefined:studioEdition})}}>{uiText("鞋面 ·")} {uiText(editionName(recipe))}　{uiText("切换")}</button>}
            <div ref={revealBarRef}>{REVEAL_STAGES.map(s=><button key={s.id} aria-pressed={s.id===revealStage} onClick={()=>selectRevealStage(s.id)}>{uiText(s.label)}</button>)}</div>
            <hr/>
            <button onClick={()=>{toggleCompare(false);setSolo(true)}}>{uiText("单款设计")}</button>
@@ -796,6 +800,7 @@ export function CmfWorkbench({
           <p>{uiText(variant)}　{designName(variantTitle(project,variant))}{uiText(compareForms?" · 统一整区配色":"")}{uiText(fold==="waterbomb"?(flow.wide?"　1.12×":"　1.00×"):"")}</p>
         </div>
         <div className="sa-top">
+          {fold&&<OriginButton open={()=>flow.origins(fold,flow.wide)}/>}
           {!compareForms&&<>
             <button title={uiText("撤销")} aria-label={uiText("撤销")} disabled={!canUndo} onClick={()=>undo()}><Undo2 size={19}/></button>
             <button title={uiText("重做")} aria-label={uiText("重做")} disabled={!canRedo} onClick={()=>redo()}><Redo2 size={19}/></button>

@@ -1,10 +1,11 @@
 {
   "name": "water-bomb-sole-workbench",
-  "version": "6.1.1",
+  "version": "7.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "build:study": "node scripts/study/build.mjs && node scripts/study/patterns.mjs && node scripts/study/tables.mjs",
     "build": "tsc --noEmit && vite build",
     "build:offline": "tsc --noEmit && vite build --mode offline",
     "verify:release": "node scripts/verify-release.mjs",

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Plus, PanelLeftClose, Check, Eye } from "lucide-react";
 import { templates, template, freeze, seriesOf, tasks, sampleState, blankTask, plan } from "../portfolio.ts";
 import { Swatches, strategies } from "../StudioStage.tsx";
-import { FOLD_TELEMETRY } from "../journey/journeyData.ts";
+import {featuresFor} from "../study/appearance.ts";
 import { rangeLabel, versionName } from "../StudioWorkspace.tsx";
 import type { Flow } from "../WorkbenchShell.tsx";
 import { GlareSwatch, MagneticButton, ShinyBadge, SpotlightCard } from "../ui/bits/index.ts";
@@ -260,7 +260,7 @@ export function RangeHint({ project, flow, preview }: Omit<Props, "change"> & { 
   const m = project.asset.manifest,
     fold = shoeFold(m),
     f = fold
-      ? FOLD_TELEMETRY[fold].interactiveFeatures.find(
+      ? featuresFor(m).find(
           (x) => x.id === flow.feature && x.region === flow.region,
         )
       : null;

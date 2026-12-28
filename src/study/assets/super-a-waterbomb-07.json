@@ -1,0 +1,177 @@
+{
+  "format": "water-bomb-cmf-asset",
+  "version": 2,
+  "id": "super-a-whole",
+  "file": "super-a-waterbomb-07.glb",
+  "revision": "super-a-waterbomb-07",
+  "sha256": "43aef106807627a3effa6dca0d466b15b1a747fa75dc66663d292e805c048ee6",
+  "dimensionsMm": {
+    "length": 280.63,
+    "width": 108.337,
+    "height": 126.062
+  },
+  "orientation": {
+    "unit": "m",
+    "up": "+Y",
+    "toe": "+X",
+    "lateral": "-Z"
+  },
+  "source": {
+    "file": "scripts/study/sole.mjs",
+    "sha256": "7994710bc687acfce0d79f5a5c4440f71777742768be1e9b7b9ffbfda3db63b6",
+    "variant": "SUPER A / Waterbomb · p.25 interpretation",
+    "displacementMm": 0
+  },
+  "assembly": {
+    "upperRevision": "super-a-knitted-last-07",
+    "soleRevision": "study-waterbomb-07",
+    "soleSha256": "aa5d1e46d53c4c763cbb66505810fb93e13d783c725dddd2f9a69ccceed7f4c8",
+    "referenceFile": "cn折纸交流汇报-安踏&同济大学.pdf",
+    "referencePages": "16, 24–30, 32, 39, 47–48"
+  },
+  "regions": [
+    {
+      "id": "midsole.shell",
+      "label": "分段承托层",
+      "kind": "sole",
+      "nodes": [
+        "cmf_midsole_shell",
+        "cmf_midsole_lower_rail"
+      ],
+      "faceCount": 9521
+    },
+    {
+      "id": "midsole.folds",
+      "label": "全掌水雷折心",
+      "kind": "sole",
+      "nodes": [
+        "cmf_midsole_folds"
+      ],
+      "faceCount": 3600,
+      "sourceParts": {
+        "W00": 900,
+        "W01": 540,
+        "W02": 540,
+        "W03": 540,
+        "W04": 540,
+        "W05": 540
+      }
+    },
+    {
+      "id": "midsole.window",
+      "label": "孔道内壁及足弓嵌片",
+      "kind": "sole",
+      "nodes": [
+        "cmf_midsole_window",
+        "cmf_midsole_inlay"
+      ],
+      "faceCount": 1538
+    },
+    {
+      "id": "midsole.bridge",
+      "label": "中足 A 字桥",
+      "kind": "sole",
+      "nodes": [
+        "cmf_midsole_bridge"
+      ],
+      "faceCount": 1482
+    },
+    {
+      "id": "midsole.forefoot",
+      "label": "折间连接体",
+      "kind": "sole",
+      "nodes": [
+        "cmf_midsole_forefoot"
+      ],
+      "faceCount": 3988
+    },
+    {
+      "id": "outsole.rubber",
+      "label": "趾跟包胶与触地条",
+      "kind": "sole",
+      "nodes": [
+        "cmf_outsole_rubber"
+      ],
+      "faceCount": 2872
+    },
+    {
+      "id": "upper.vamp",
+      "label": "前掌透气区",
+      "kind": "knit",
+      "nodes": [
+        "cmf_upper_vamp"
+      ],
+      "faceCount": 4299,
+      "printNodes": [
+        "cmf_print_forefoot"
+      ],
+      "filmNodes": [
+        "cmf_film_toe"
+      ]
+    },
+    {
+      "id": "upper.lateral",
+      "label": "外侧中足织片",
+      "kind": "knit",
+      "nodes": [
+        "cmf_upper_lateral"
+      ],
+      "faceCount": 2660,
+      "filmNodes": [
+        "cmf_film_lateral"
+      ]
+    },
+    {
+      "id": "upper.medial",
+      "label": "内侧中足织片",
+      "kind": "knit",
+      "nodes": [
+        "cmf_upper_medial"
+      ],
+      "faceCount": 2660,
+      "filmNodes": [
+        "cmf_film_medial"
+      ]
+    },
+    {
+      "id": "upper.heel",
+      "label": "后跟加密区",
+      "kind": "knit",
+      "nodes": [
+        "cmf_upper_heel"
+      ],
+      "faceCount": 4495,
+      "printNodes": [
+        "cmf_print_heel"
+      ]
+    },
+    {
+      "id": "upper.tongue",
+      "label": "鞋舌",
+      "kind": "knit",
+      "nodes": [
+        "cmf_upper_tongue"
+      ],
+      "faceCount": 2936
+    },
+    {
+      "id": "upper.collar",
+      "label": "鞋口包边与内衬",
+      "kind": "trim",
+      "nodes": [
+        "cmf_upper_binding",
+        "cmf_upper_lining"
+      ],
+      "faceCount": 8900
+    },
+    {
+      "id": "upper.laces",
+      "label": "鞋带",
+      "kind": "trim",
+      "nodes": [
+        "cmf_upper_laces"
+      ],
+      "faceCount": 4576
+    }
+  ]
+}

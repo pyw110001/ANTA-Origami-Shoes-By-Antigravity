@@ -492,7 +492,7 @@ vCmfShoePos = cmfWPos.xyz;
 vCmfWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );
 `;
 
-const UPPER_FRAGMENT_HEADER = /* glsl */ `
+export const UPPER_FRAGMENT_HEADER = /* glsl */ `
 varying vec3 vCmfShoePos;
 varying vec3 vCmfWorldNormal;
 
@@ -534,7 +534,7 @@ float cmfSegmentMask( vec2 p, vec2 a, vec2 b, float width ) {
 }
 `;
 
-const UPPER_FRAGMENT_COLOR = /* glsl */ `
+export const UPPER_FRAGMENT_COLOR = /* glsl */ `
 float cmfRibMask = 0.0;
 float cmfMudguardMask = 0.0;
 float cmfReflectiveMask = 0.0;
@@ -705,6 +705,49 @@ if ( uCmfEnabled > 0.5 ) {
     cmfReflectiveMask = heelRefl;
     cleanTint = mix( cleanTint, uCmfReflectiveColor, cmfReflectiveMask * 0.92 );
   } else {
+#ifdef SUPER_A_JACQUARD
+    // The side-view knit on pp.25,28,30 changes density rather than
+    // carrying a printed side stripe.  Filter the courses below pixel size.
+    // A denser knitted perimeter surrounds the oval ventilation pad on p.30.
+    // Reuse the existing yarn sample, filtering it without an extra sampler.
+    vec2 ventPos = vec2((cmfU-.785)*9.3,(cmfZ+.005)*1.49);
+    float vent=1.-smoothstep(.46,1.14,dot(ventPos,ventPos));
+    float support=smoothstep(.64,.695,cmfU)*(1.-vent);
+    #if defined(USE_COLOR_ALPHA) || defined(USE_COLOR)
+      cleanTint=mix(cleanTint,cmfBaseSolid*vColor.rgb, .67*support);
+      meshLumaScale=mix(meshLumaScale,vColor.rgb, .67*support);
+    #endif
+    float panelHeight = vCmfShoePos.y * 1000.0;
+    float seam = 36.0 + 10.5 * (1.0 - smoothstep(0.38,0.68,cmfU))
+                      + 11.0 * smoothstep(0.83,1.0,cmfU);
+    float rise = panelHeight - seam;
+    float depth = (1.0 - smoothstep(1.4,42.0,rise)) * cmfFlank;
+    float c = (rise + 23.0*cmfU) * .55;
+    #ifdef SUPER_A_BAKE
+      float fw = 1.;
+    #else
+      float fw = fwidth(c);
+    #endif
+    float course = cos(6.2831853 * c);
+    float yarn = course * (1.0-smoothstep(.21,.65,fw));
+    float laceLine = 29.0 + 17.0*(1.0-smoothstep(.30,.58,cmfU));
+    float ribs = cmfFlank * (.68+.32*smoothstep(0.09,0.26,cmfU)) * (1.0-smoothstep(.89,1.,cmfU));
+    float binding = (1.0 - smoothstep(1.0,9.0,abs(rise-laceLine))) * ribs;
+    cleanTint = mix(cleanTint,uCmfSecondaryColor*meshLumaScale, depth*gStr*.98);
+    cleanTint = mix(cleanTint,uCmfAccentColor*meshLumaScale, (binding*.53+.10*(1.-depth))*rStr);
+    float stay = smoothstep(29.,42.,rise)*cmfFlank * (1.-smoothstep(.47,.69,cmfU));
+    // The heel binding and collar use a denser gauged knit. Let the film
+    // remain independently tintable above these rows.
+    float toeWall= smoothstep(.78, .96,cmfU)*(1.-smoothstep(15.,26.,rise));
+    float dryBand=(1.-smoothstep(6.5,9.,rise))*cmfFlank*(1.-smoothstep(.17,.30,cmfU));
+    cleanTint=mix(cleanTint,uCmfAccentColor*meshLumaScale,stay*.24*rStr+toeWall*.36*rStr);
+    cleanTint=mix(cleanTint,uCmfSecondaryColor*.69,dryBand*.66*gStr);
+    cleanTint *= 1.0 + yarn * (.078 + .32*ribs) * rStr;
+    cleanTint = mix(cleanTint,uCmfSecondaryColor*meshLumaScale,vent*.23*gStr);
+    cmfSealMask = support*.63;
+    cmfMudguardMask=cmfFlank*(1.-smoothstep(5.,9.,rise))*.24;
+    cmfRibMask=ribs*max(0.,yarn)*.14*rStr;
+#else
     // 4: MINIMAL-KNIT (Super A commuter stealth: refined tonal knit zoning + matte film + hairline reflective bar)
     float zoneBlend = smoothstep( 0.62, 0.34, cmfU ) * gStr * 0.55;
     // Restrained tonal architectural micro-chevron dark pattern
@@ -729,9 +772,10 @@ if ( uCmfEnabled > 0.5 ) {
     float heelBar = cmfSegmentMask( vec2( cmfU, cmfVUp ), vec2( 0.07, 0.46 ), vec2( 0.21, 0.54 ), 0.0055 ) * cmfFlank;
     cmfReflectiveMask = heelBar * ( 0.65 + 0.35 * rStr );
     cleanTint = mix( cleanTint, uCmfReflectiveColor, cmfReflectiveMask * 0.90 );
+#endif
   }
 
-  cmfSealMask = clamp( max( max( cmfRibMask, cmfMudguardMask * 0.85 ), cmfReflectiveMask ), 0.0, 1.0 );
+  cmfSealMask = clamp( max( max( max(cmfSealMask,cmfRibMask), cmfMudguardMask * 0.85 ), cmfReflectiveMask ), 0.0, 1.0 );
   diffuseColor.rgb = cleanTint;
 }
 `;
@@ -808,6 +852,7 @@ export function applyShoeCmfShader(
   material: MeshPhysicalMaterial,
   bounds: ShoeBoundsMetrics,
   isTongue = false,
+  jacquard = false,
 ): UpperShaderUniforms {
   const uniforms: UpperShaderUniforms = {
     uCmfEnabled: { value: 1.0 },
@@ -822,7 +867,8 @@ export function applyShoeCmfShader(
     uCmfIsTongue: { value: isTongue ? 1.0 : 0.0 },
   };
 
-  material.customProgramCacheKey = () => "super-a-upper-cmf-v1";
+  if(jacquard)material.defines={...material.defines,SUPER_A_JACQUARD:1};
+  material.customProgramCacheKey = () => jacquard?"super-a-jacquard-07":"super-a-upper-cmf-v1";
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader

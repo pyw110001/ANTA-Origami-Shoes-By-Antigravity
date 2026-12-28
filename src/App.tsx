@@ -1,3 +1,6 @@
+import { Origins } from "./study/Origins.tsx";
+import { studyFor } from "./study/registry.ts";
+import type {ShoeFold} from "./cmf/cmfProject.ts";
 import { uiText } from "./i18n.ts";
 import { seed, freeze, removeVersion, workingProject, plan, withPlan } from "./portfolio.ts";
 import { StudioWorkspace, PresentationDeck } from "./StudioWorkspace.tsx";
@@ -33,7 +36,7 @@ import type { Notice, WorkbenchBindings, WorkbenchStage } from "./WorkbenchShell
 import { CmfWorkbench } from "./cmf/CmfWorkbench.tsx";
 import { verifyCmfAsset } from "./cmf/cmfAsset.ts";
 import { isCmfProject, readCmfProject, shoeFold, type CmfAsset, type CmfProject } from "./cmf/cmfProject.ts";
-import { CMF_ASSEMBLIES, FOLD_ENTRIES, WIDE_WATERBOMB } from "./cmf/cmfCatalog.ts";
+import { CMF_ASSEMBLIES, FOLD_ENTRIES, STUDIO_ENTRIES, STUDIO_WIDE, lineup, openingAsset, WIDE_WATERBOMB } from "./cmf/cmfCatalog.ts";
 import type { ProceduralSolePayload } from "./cmf/proceduralBridge.ts";
 import { JourneyWorkbench, type ChapterPosition } from "./journey/JourneyWorkbench.tsx";
 import { findTrace } from "./journey/journeyData.ts";
@@ -42,14 +45,14 @@ import { DURATION_MED, EASE_OUT, gsap, useGSAP } from "./motion/gsapSetup.ts";
 export type WaterbombOpening = "nominal" | "wide";
 
 function openingForAsset(asset: CmfAsset): WaterbombOpening {
-  return asset.manifest.revision === WIDE_WATERBOMB.manifest.revision ? "wide" : "nominal";
+  return [WIDE_WATERBOMB,STUDIO_WIDE].some(a=>a.manifest.sha256===asset.manifest.sha256) ? "wide" : "nominal";
 }
 
 export default function App() {
   // Re-render the existing tree in place. Do not remount any WebGL viewers or editors.
   useSyncExternalStore(subscribeLanguage, getLanguage);
   const [project, setProject] = useState(newProject);
-  const [cmf, setCmf] = useState(() => workingProject(initialProject(FOLD_ENTRIES[0].asset)));
+  const [cmf, setCmf] = useState(() => workingProject(initialProject(STUDIO_ENTRIES[0].asset)));
   const camera = useRef<Flow["camera"]["current"]>(undefined);
   const cache = useRef<Record<string, CmfProject>>({});
   const [stage, setStage] = useState<WorkbenchStage | "legacy">("journey");
@@ -62,6 +65,7 @@ export default function App() {
   const focusReturn = useRef<HTMLElement | null>(null);
   const [book, setBook] = useState(() => seed(emptyBook(), cmf));
   const [wide, setWide] = useState(false);
+  const [origin,setOrigin]=useState<{family:ShoeFold;wide:boolean}|null>(null);
   const [forceFlow, setForce] = useState(false);
   const [feature, setFeature] = useState("");
   const [lighting, setLighting] = useState<Flow["lighting"]>("dark-rim");
@@ -77,8 +81,8 @@ export default function App() {
   const currentSha = cmf.asset.manifest.sha256;
   const library = { ...cache.current, [currentSha]: cmf };
   const forms = useMemo(
-    () => FOLD_ENTRIES.map((e, i) => (i === 0 && wide ? { ...e, asset: WIDE_WATERBOMB } : e)),
-    [wide],
+    () => lineup(wide, !!findTrace(cmf.asset.manifest)),
+    [wide,cmf.asset.manifest],
   );
   const key = draftKey(cmf, variant);
   const review = book.drafts[key] ?? emptyReview();
@@ -196,10 +200,10 @@ export default function App() {
     setBook((b) => seed(b, next));
     const fold = shoeFold(asset.manifest);
     if (fold === "waterbomb") setWide(openingForAsset(asset) === "wide");
-    const same = fold && fold === shoeFold(cmf.asset.manifest);
+    const same = fold && fold === shoeFold(cmf.asset.manifest) && !!findTrace(asset.manifest)===!!findTrace(cmf.asset.manifest);
     const r = same
       ? resolvedFocusRegion
-      : (findTrace(asset.manifest)?.feature.editorRegion ?? asset.manifest.regions[0].id);
+      : (findTrace(asset.manifest)?.feature.editorRegion ?? (fold?"midsole.folds":asset.manifest.regions[0].id));
     if (!same) setFeature("");
     const variants = next.variants;
     setCmf(handoff({ ...next, variants, view: cmf.view }, variant, r, stage === "cmf"));
@@ -225,6 +229,8 @@ export default function App() {
     if (stage === "cmf") setBook((b) => freeze(b, cmf, variant, resolvedFocusRegion, { lighting }));
   }
   function go(index: number) {
+    const ref=studyFor(cmf.asset.manifest);
+    if(index===1&&ref){setOrigin({family:ref.family,wide});return;}
     if (index !== 4) commitDraft();
     navigate(index, index === 4 ? "cmf" : "journey");
   }
@@ -446,11 +452,13 @@ export default function App() {
   }
 
   const flow: Flow = {
+    origins:(family,expanded)=>setOrigin({family,wide:expanded??wide}),
     camera,
     forceFlow,
     toggleForce: () => setForce((f) => !f),
     setBook,
-    design: (asset, id, region, view, reason, comparisonWide, pose) => {
+    design: (asset, id, region, view, reason, comparisonWide, pose, slot) => {
+      if(slot)setVariant(slot);
       if (comparisonWide !== undefined) setWide(comparisonWide);
       camera.current = pose;
       chooseFold(asset);
@@ -482,7 +490,7 @@ export default function App() {
     labAsset,
     wide,
     setWide: (next) => {
-      if (activeFold === "waterbomb") chooseFold(next ? WIDE_WATERBOMB : FOLD_ENTRIES[0].asset, true);
+      if (activeFold === "waterbomb") chooseFold(openingAsset(cmf.asset,next), true);
       else setWide(next);
     },
     material,
@@ -619,6 +627,14 @@ export default function App() {
         data-focus-region={resolvedFocusRegion ?? ""}
       >
         {activeWorkspace}
+        {origin&&<Origins initial={origin.family} wide={origin.wide} close={()=>setOrigin(null)}
+          onDesign={({entry,wide:nextWide,zone,view})=>{
+            setOrigin(null);
+            const sha=entry.asset.manifest.sha256;
+            const same=sha===currentSha&&stage==="cmf";
+            flow.design(entry.asset,zone??(same?feature:""),zone||!same?"midsole.folds":resolvedFocusRegion,view,
+              undefined,nextWide,undefined,same?variant:"A");
+          }}/>}
         {busy && (
           <div className="lab-busy" role="status">
             {uiText("正在校验实验整鞋与分区…")}

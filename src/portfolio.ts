@@ -1,3 +1,5 @@
+import {ocean} from "./study/appearance.ts";
+import {studyFor,studyEdition} from "./study/registry.ts";
 import {displayLabel, type Language} from "./i18n.ts";
 import {
   newCmfProject,
@@ -150,7 +152,7 @@ export function template(p: CmfProject, i: number): CmfVariant {
     }),
   );
   return {
-    ...(foldZones(p.asset.manifest).length ? {detailEdition:studioEdition}:{}),
+    ...(foldZones(p.asset.manifest).length ? {detailEdition:studyFor(p.asset.manifest)?studyEdition:studioEdition}:{}),
     name: templates[i],
     series: "template-" + i,
     assignments,
@@ -168,6 +170,7 @@ export function template(p: CmfProject, i: number): CmfVariant {
 }
 export function workingProject(p: CmfProject) {
   if (!shoeFold(p.asset.manifest)) return p;
+  if(studyFor(p.asset.manifest))return {...p, variants:{A:ocean(p),B:template(p,0)}};
   return { ...p, variants: { A: template(p, 0), B: template(p, 1) } };
 }
 export function seed(book: Book, p: CmfProject): Book {
@@ -176,7 +179,7 @@ export function seed(book: Book, p: CmfProject): Book {
   const region =
     p.asset.manifest.regions.find((r) => r.id === "midsole.folds")?.id ?? p.asset.manifest.regions[0].id;
   const recipes = [p.variants.A, p.variants.B];
-  if (shoeFold(p.asset.manifest)) recipes.push(template(p, 2));
+  if (shoeFold(p.asset.manifest)) recipes.push(template(p, studyFor(p.asset.manifest)?1:2));
   const items = recipes.map((recipe, i): Candidate => {
     const variant = i === 1 ? "B" : "A";
     return {

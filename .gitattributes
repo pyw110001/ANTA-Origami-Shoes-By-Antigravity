@@ -1,2 +1,4 @@
 * text=auto
 *.glb -text -diff
+*.jpg -text -diff
+src/study/assets/*.json text eol=lf

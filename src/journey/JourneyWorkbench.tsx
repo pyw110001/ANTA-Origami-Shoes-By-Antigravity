@@ -12,9 +12,12 @@ import {
   Box,
   Star,
 } from "lucide-react";
+import { studyFor } from "../study/registry.ts";
+import { story as originStory } from "../study/story.ts";
+import { OriginButton } from "../study/Origins.tsx";
 import { chapterTool } from "../workflow.ts";
 import { WorkbenchShell, ThemeButton, type WorkbenchBindings, type Flow } from "../WorkbenchShell.tsx";
-import { FOLD_ENTRIES, WIDE_WATERBOMB, type FoldEntry } from "../cmf/cmfCatalog.ts";
+import { openingAsset, type FoldEntry } from "../cmf/cmfCatalog.ts";
 import {
   CMF_VIEWS,
   designName,
@@ -743,7 +746,7 @@ export function JourneyWorkbench({
   const { variant, lighting, region, review } = flow;
   const chapter = flow.chapter === 7 ? 5 : flow.chapter;
   const { asset } = project;
-  const trace = findTrace(asset.manifest);
+  const trace = findTrace(asset.manifest),study=studyFor(asset.manifest);
   const spec = trace && FOLD_TELEMETRY[trace.fold],
     story = trace && hypotheses[trace.fold];
   const lab = activeExperiment(project, flow.book);
@@ -886,7 +889,7 @@ export function JourneyWorkbench({
   const slideText = presenting
     ? [
         "全天通勤，兼顾轻跑。让折面清晰、色彩克制，也便于日常清洁。",
-        story ? story[0] + " · " + story[1] : "独立装配 · " + geometryTitle(project),
+        story ? story[0] + " · " + story[1] : study ? geometryTitle(project) : "独立装配 · " + geometryTitle(project),
         buildSteps[Math.floor(seq)] + (folding ? " · 水雷折共边芯层原理演示" : " · 整鞋分件装配示意"),
         trace?.measurement
           ? "腰窗净高 4.532 → 5.076 mm · 首次触壁行程待实测"
@@ -972,7 +975,7 @@ export function JourneyWorkbench({
           <div className="studio-bar">
             <div className="seg">
               {forms.map((f) => (
-                <button key={f.key} aria-pressed={trace?.fold === f.key} onClick={() => choose(f.asset)}>
+                <button key={f.key} aria-pressed={(trace?.fold??study?.family) === f.key} onClick={() => choose(f.asset)}>
                   {uiText(f.label)}
                 </button>
               ))}
@@ -982,9 +985,9 @@ export function JourneyWorkbench({
                 </button>
               )}
             </div>
-            {trace?.fold === "waterbomb" && (
+            {(trace?.fold??study?.family) === "waterbomb" && (
               <div className="seg">
-                {[FOLD_ENTRIES[0].asset, WIDE_WATERBOMB].map((a, i) => (
+                {[false,true].map(w=>openingAsset(asset,w)).map((a, i) => (
                   <button
                     key={i}
                     aria-pressed={a.manifest.sha256 === asset.manifest.sha256}
@@ -1163,7 +1166,15 @@ export function JourneyWorkbench({
                       </details>
                     </>
                   )}
-                  {(chapter === 1 || chapter === 3) && !trace && (
+                  {study&&(
+                    <>
+                      {chapter!==2&&<BlurText as="h2" text={uiText(geometryTitle(project))}/>}
+                      <p>{chapter===2?uiText("共边芯层仅供独立实验。当前鞋底的生成方法见原案与推导。"):originStory(study.family).placement}</p>
+                      {chapter!==2&&<p>{originStory(study.family).test}</p>}
+                      <OriginButton open={()=>flow.origins(study.family,study.wide||flow.wide)}/>
+                    </>
+                  )}
+                  {(chapter === 1 || chapter === 3) && !trace && !study && (
                     <>
                       <BlurText as="h2" text={uiText("独立装配")} />
                       <p>{uiText(geometryTitle(project))}</p>
@@ -1262,12 +1273,12 @@ export function JourneyWorkbench({
                           className="swatch-row"
                           aria-pressed={project.variants[variant].name === p.name}
                           onClick={() => {
-                            flow.patch({ shield: !!trace && p.recommendedDustShield });
+                            flow.patch({ shield: !!(trace||study) && p.recommendedDustShield });
                             onProject((prev) => ({
                               ...prev,
                               variants: {
                                 ...prev.variants,
-                                [variant]: applyPalettePreset(prev.variants[variant], p.id, trace?.fold),
+                                [variant]: applyPalettePreset(prev.variants[variant], p.id, trace?.fold??study?.family),
                               },
                             }));
                           }}

@@ -3,10 +3,12 @@ import { useRef, useEffect, useState } from "react";
 import { Crosshair, RotateCcw, Sun } from "lucide-react";
 import { StudioDock, type StudioDockItem } from "./ui/bits/index.ts";
 import { loadCmfScene, disposeAssetScene } from "./cmf/cmfAsset.ts";
-import { createCmfViewer, type CmfViewer } from "./cmf/cmfViewer.ts";
+import { createCmfViewer, type CmfViewer, type StudyLayers } from "./cmf/cmfViewer.ts";
 import { type CmfAsset, type CmfProject, type CmfVariant, type CmfView } from "./cmf/cmfProject.ts";
 import { type FoldEntry, FOLD_ENTRIES } from "./cmf/cmfCatalog.ts";
-import { FOLD_TELEMETRY, findTrace, type InteractiveFeatureItem } from "./journey/journeyData.ts";
+import {featuresFor,rangesFor,ocean} from "./study/appearance.ts";
+import {studyFor} from "./study/registry.ts";
+import { type InteractiveFeatureItem } from "./journey/journeyData.ts";
 import { lightingNames, initialProject, type Candidate } from "./review.ts";
 import { template } from "./portfolio.ts";
 import type { Flow } from "./WorkbenchShell.tsx";
@@ -45,6 +47,15 @@ export const strategies = {
     risk: "检查桥脚转角的表面处理与清洁便利性。",
   },
 } as const;
+export function strategyFor(form:FoldEntry){
+ const study=studyFor(form.asset.manifest),s=strategies[form.key];
+ if(!study)return s;
+ switch(form.key) {
+  case "waterbomb":return {...s,focus:"前掌三窗与后跟单窗",feature:"w02",view:"fore" as const,reason:"前掌四个折心由大到小，三组窗口和后掌单窗分列 A 桥两端。",upper:"鞋面织纹沿分段承托层向前延伸"};
+  case "miura":return {...s,focus:"双排连续斜折带",feature:"m04",reason:"两排平行四边形沿鞋长错移，前掌三组、后掌两组折带延续斜向节奏。"};
+  case "yoshimura":return {...s,focus:"错排菱面与交替三角窗",feature:"y05",view:"fore" as const,reason:"错排三角面在横向折脊处相接，交替开窗保留菱面秩序。"};
+ }
+}
 export const views = [
   ["oblique", "整鞋"],
   ["lateral", "外侧"],
@@ -62,12 +73,11 @@ export type Sheet = {
   hot?: InteractiveFeatureItem;
 };
 const graphite = template(initialProject(FOLD_ENTRIES[0].asset), 0);
-export function sameColor(forms: readonly FoldEntry[], hot = false): Sheet[] {
+export function sameColor(forms: readonly FoldEntry[], hot = false,blue=!!studyFor(forms[0].asset.manifest)): Sheet[] {
+  const shared=blue?ocean(forms[0]):studyFor(forms[0].asset.manifest)?template(initialProject(forms[0].asset),0):graphite;
   return forms.map((f) => {
-    const feature = FOLD_TELEMETRY[f.key].interactiveFeatures.find(
-      (x) => x.id === strategies[f.key].feature,
-    )!;
-    return { asset: f.asset, id: f.key, recipe: graphite, hot: hot ? feature : undefined };
+    const feature = featuresFor(f.asset.manifest).find((x)=>x.id===strategyFor(f).feature);
+    return { asset: f.asset, id: f.key, recipe: shared, hot: hot ? feature : undefined };
   });
 }
 export function sheet(p: CmfProject, c: Candidate): Sheet {
@@ -102,7 +112,7 @@ export async function studioView(
     const anchors = items[0].hot
       ? items.map((i, k) => ({
           region: i.hot!.region,
-          ranges: findTrace(i.asset.manifest)?.ranges.filter((r) => i.hot!.parts.includes(r.part)) ?? [],
+          ranges: rangesFor(i.asset.manifest).filter((r) => i.hot!.parts.includes(r.part)),
           node: host.querySelectorAll<HTMLButtonElement>(".pin-dot")[k],
         }))
       : undefined;
@@ -113,8 +123,8 @@ export async function studioView(
         entries,
         anchors,
         onPick: (index, region, x, y, node, face) => {
-          const trace = findTrace(items[index].asset.manifest);
-          const part = trace?.ranges.find(
+          const manifest=items[index].asset.manifest;
+          const part = rangesFor(manifest).find(
             (range) =>
               range.node === node &&
               face !== undefined &&
@@ -122,8 +132,8 @@ export async function studioView(
               face < range.start + range.count,
           )?.part;
           const f =
-            trace && part
-              ? FOLD_TELEMETRY[trace.fold].interactiveFeatures.find(
+            part
+              ? featuresFor(manifest).find(
                   (item) => item.region === region && item.parts.includes(part),
                 )
               : undefined;
@@ -155,6 +165,7 @@ export function StudioStage({
   live = false,
   camera,
   suspended = false,
+  study,
 }: {
   items: Sheet[];
   lighting: Flow["lighting"];
@@ -166,11 +177,12 @@ export function StudioStage({
   live?: boolean;
   camera?: Flow["camera"];
   suspended?: boolean;
+  study?:StudyLayers;
 }) {
   const host = useRef<HTMLDivElement>(null),
     viewer = useRef<CmfViewer | null>(null),
-    latest = useRef({ pick, view, lighting, diff, split, suspended });
-  latest.current = { pick, view, lighting, diff, split, suspended };
+    latest = useRef({ pick, view, lighting, diff, split, suspended, study });
+  latest.current = { pick, view, lighting, diff, split, suspended, study };
   const key = JSON.stringify(
     items.map((i) => [i.id, i.asset.manifest.sha256, i.hot?.region, live ? i.recipe : null, !!i.shield]),
   );
@@ -213,6 +225,7 @@ export function StudioStage({
                 v.setComparison(now.split, now.diff);
                 v.restorePose(pose.current);
               });
+            if(now.study)v.setStudy(now.study);
             setReady(key);
           })
           .catch((e) => {
@@ -230,6 +243,9 @@ export function StudioStage({
       }
     };
   }, [key]);
+  useEffect(() => {
+    if(study)viewer.current?.setStudy(study);
+  }, [study?.mode, study?.zone, study?.poster, study?.separation, study?.probe, study?.registration]);
   useEffect(() => {
     viewer.current?.suspend(suspended);
   }, [suspended]);
@@ -257,6 +273,7 @@ export function StudioStage({
   }, [split, diff]);
   return (
     <div ref={host} className="studio-canvas model-stage" data-ready={ready === key} data-light={lighting}>
+      {study&&<div hidden aria-hidden="true" className="study-probe"/>}
       {items.map(
         (it, i) =>
           it.hot && (

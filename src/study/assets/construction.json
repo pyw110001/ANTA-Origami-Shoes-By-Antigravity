@@ -1,0 +1,866 @@
+{
+  "reference": {
+    "file": "cn折纸交流汇报-安踏&同济大学.pdf",
+    "sha256": "ddab867728b53f175be9d6b8c5bc02aa519feca0f3ff28d5f0715e5cf9f9d2ca",
+    "side": {
+      "length": 280,
+      "toe": 21,
+      "heel": 1261,
+      "landmarks": [
+        {
+          "id": "F1",
+          "u": 541,
+          "v": 530
+        },
+        {
+          "id": "A",
+          "u": 793,
+          "v": 495
+        },
+        {
+          "id": "H1",
+          "u": 1045,
+          "v": 505
+        }
+      ]
+    }
+  },
+  "sourceHashes": {
+    "src/study/folds.ts": "5de7ad46ce70debd9bbc747124137ab6a4d6a7cce7eee8f6c9faa643de55e525",
+    "src/origami/families.ts": "0819e489db6787b0127f347cb56120bff1ceac990ca56253b8b9edaf8c01209e",
+    "scripts/study/mesh.mjs": "040d37951c77316310e95956d6629036653b5213e67f2651117f122ead3afb2b",
+    "scripts/study/last.mjs": "c0bb7ae02423361fa6e8c326646c8635416c1294581b039ff624cbc2cec725bc",
+    "scripts/study/sole.mjs": "7994710bc687acfce0d79f5a5c4440f71777742768be1e9b7b9ffbfda3db63b6",
+    "scripts/study/upper.mjs": "5f9fd6cd65017f3662c8f917d6617bb77642e63e4626259f3c73b5b27dfaa6b8",
+    "scripts/study/bake.mjs": "2652d4f87addb14969a039e035530a6b15e41a1b3487ab262ee9aadfb910931d",
+    "scripts/study/tread.mjs": "01399a158b191e93df44ac487d0483d846f44adfdd3f46efafc9da48dceaf70c",
+    "scripts/study/measure.mjs": "31c3ff5f5eb5986300680f29ff5506ff9b4a977df35a761a215433526c5b98fa",
+    "scripts/study/build.mjs": "5eb051e31278878f0f8fbd6a829e58946ed1637de375b8866b2e585152b07c1b"
+  },
+  "sourceHash": "cf03ab59b7f10c976d91415f22d487c9edfaca28b8e3a0f42d5fdf8f73a8e597",
+  "records": [
+    {
+      "family": "waterbomb",
+      "study": "07",
+      "sourceHash": "cf03ab59b7f10c976d91415f22d487c9edfaca28b8e3a0f42d5fdf8f73a8e597",
+      "paperSha": "5de7ad46ce70debd9bbc747124137ab6a4d6a7cce7eee8f6c9faa643de55e525",
+      "referencePages": "16, 24–30, 32, 39, 47–48",
+      "lineage": "Interpretation of SUPER A side views",
+      "paper": {
+        "degrees": 64,
+        "min": 0,
+        "max": 94,
+        "a": 15,
+        "b": 12
+      },
+      "bridge": {
+        "center": 105,
+        "foot": [
+          78.8,
+          131.2
+        ],
+        "apex": 37.6,
+        "clear": [
+          17.6,
+          30.6
+        ]
+      },
+      "bays": [
+        {
+          "id": "H1",
+          "from": 0,
+          "to": 1,
+          "start": 4,
+          "x": 47,
+          "clear": 8.2,
+          "span": 13.8
+        },
+        {
+          "id": "F1",
+          "from": 2,
+          "to": 3,
+          "x": 164.5,
+          "clear": 7,
+          "span": 13
+        },
+        {
+          "id": "F2",
+          "from": 3,
+          "to": 4,
+          "x": 202,
+          "clear": 6,
+          "span": 10.5
+        },
+        {
+          "id": "F3",
+          "from": 4,
+          "to": 5,
+          "x": 231.8,
+          "clear": 4.5,
+          "span": 8.1
+        }
+      ],
+      "probes": [
+        {
+          "id": "H1",
+          "x": 47,
+          "y": 20.894,
+          "z": -1.692,
+          "bottom": 16.794,
+          "top": 24.994,
+          "height": 8.2,
+          "through": true
+        },
+        {
+          "id": "A",
+          "x": 105,
+          "y": 23.6,
+          "z": 3.2,
+          "bottom": 17.6,
+          "top": 30.6,
+          "height": 13,
+          "through": true
+        },
+        {
+          "id": "F1",
+          "x": 164.5,
+          "y": 17.645,
+          "z": 1.525,
+          "bottom": 14.145,
+          "top": 21.145,
+          "height": 7,
+          "through": true
+        },
+        {
+          "id": "F2",
+          "x": 202,
+          "y": 17.517,
+          "z": 0.404,
+          "bottom": 14.517,
+          "top": 20.517,
+          "height": 6,
+          "through": true
+        },
+        {
+          "id": "F3",
+          "x": 231.8,
+          "y": 21.23,
+          "z": -1.522,
+          "bottom": 18.98,
+          "top": 23.48,
+          "height": 4.5,
+          "through": true
+        }
+      ],
+      "revision": "super-a-waterbomb-07",
+      "sha256": "43aef106807627a3effa6dca0d466b15b1a747fa75dc66663d292e805c048ee6",
+      "soleRevision": "study-waterbomb-07",
+      "soleSha256": "aa5d1e46d53c4c763cbb66505810fb93e13d783c725dddd2f9a69ccceed7f4c8",
+      "upperRevision": "super-a-knitted-last-07",
+      "wide": false,
+      "sourceSha256": "7994710bc687acfce0d79f5a5c4440f71777742768be1e9b7b9ffbfda3db63b6",
+      "zones": [
+        {
+          "id": "W00",
+          "name": "后跟分岔尾翼",
+          "en": "Split heel fin",
+          "feature": "w00",
+          "first": 0,
+          "count": 900,
+          "x": [
+            0.72,
+            38
+          ]
+        },
+        {
+          "id": "W01",
+          "name": "后掌折心",
+          "en": "Rear junction",
+          "feature": "w01",
+          "first": 900,
+          "count": 540,
+          "x": [
+            54.7,
+            81.3
+          ]
+        },
+        {
+          "id": "W02",
+          "name": "前掌根部折心",
+          "en": "Forefoot root",
+          "feature": "w02",
+          "first": 1440,
+          "count": 540,
+          "x": [
+            131.31,
+            156.69
+          ]
+        },
+        {
+          "id": "W03",
+          "name": "前掌中段折心",
+          "en": "Forefoot center",
+          "feature": "w03",
+          "first": 1980,
+          "count": 540,
+          "x": [
+            172.94,
+            195.06
+          ]
+        },
+        {
+          "id": "W04",
+          "name": "前掌外展折心",
+          "en": "Forefoot flex",
+          "feature": "w04",
+          "first": 2520,
+          "count": 540,
+          "x": [
+            209.07,
+            226.93
+          ]
+        },
+        {
+          "id": "W05",
+          "name": "趾端折心",
+          "en": "Toe junction",
+          "feature": "w05",
+          "first": 3060,
+          "count": 540,
+          "x": [
+            238.2,
+            251.8
+          ]
+        }
+      ]
+    },
+    {
+      "family": "waterbomb",
+      "study": "07",
+      "sourceHash": "cf03ab59b7f10c976d91415f22d487c9edfaca28b8e3a0f42d5fdf8f73a8e597",
+      "paperSha": "5de7ad46ce70debd9bbc747124137ab6a4d6a7cce7eee8f6c9faa643de55e525",
+      "referencePages": "16, 24–30, 32, 39, 47–48",
+      "lineage": "Interpretation of SUPER A side views",
+      "paper": {
+        "degrees": 64,
+        "min": 0,
+        "max": 94,
+        "a": 15,
+        "b": 12
+      },
+      "bridge": {
+        "center": 105,
+        "foot": [
+          78.8,
+          131.2
+        ],
+        "apex": 37.6,
+        "clear": [
+          17.6,
+          30.6
+        ]
+      },
+      "bays": [
+        {
+          "id": "H1",
+          "from": 0,
+          "to": 1,
+          "start": 4,
+          "x": 47,
+          "clear": 9.184,
+          "span": 13.8
+        },
+        {
+          "id": "F1",
+          "from": 2,
+          "to": 3,
+          "x": 164.5,
+          "clear": 7,
+          "span": 13
+        },
+        {
+          "id": "F2",
+          "from": 3,
+          "to": 4,
+          "x": 202,
+          "clear": 6,
+          "span": 10.5
+        },
+        {
+          "id": "F3",
+          "from": 4,
+          "to": 5,
+          "x": 231.8,
+          "clear": 4.5,
+          "span": 8.1
+        }
+      ],
+      "probes": [
+        {
+          "id": "H1",
+          "x": 47,
+          "y": 20.894,
+          "z": -1.692,
+          "bottom": 16.302,
+          "top": 25.486,
+          "height": 9.184,
+          "through": true
+        },
+        {
+          "id": "A",
+          "x": 105,
+          "y": 23.6,
+          "z": 3.2,
+          "bottom": 17.6,
+          "top": 30.6,
+          "height": 13,
+          "through": true
+        },
+        {
+          "id": "F1",
+          "x": 164.5,
+          "y": 17.645,
+          "z": 1.525,
+          "bottom": 14.145,
+          "top": 21.145,
+          "height": 7,
+          "through": true
+        },
+        {
+          "id": "F2",
+          "x": 202,
+          "y": 17.517,
+          "z": 0.404,
+          "bottom": 14.517,
+          "top": 20.517,
+          "height": 6,
+          "through": true
+        },
+        {
+          "id": "F3",
+          "x": 231.8,
+          "y": 21.23,
+          "z": -1.522,
+          "bottom": 18.98,
+          "top": 23.48,
+          "height": 4.5,
+          "through": true
+        }
+      ],
+      "revision": "super-a-waterbomb-07-h112",
+      "sha256": "0c39159c4885afc48ddfb5afa70be1d26d6a41b76b25822dcd52c4b4f4162135",
+      "soleRevision": "study-waterbomb-07-h112",
+      "soleSha256": "c10e9491712d0472b86cc43e0872b002189f7c2f7f43aeaa7b093bff909ac3e0",
+      "upperRevision": "super-a-knitted-last-07",
+      "wide": true,
+      "sourceSha256": "7994710bc687acfce0d79f5a5c4440f71777742768be1e9b7b9ffbfda3db63b6",
+      "zones": [
+        {
+          "id": "W00",
+          "name": "后跟分岔尾翼",
+          "en": "Split heel fin",
+          "feature": "w00",
+          "first": 0,
+          "count": 900,
+          "x": [
+            0.72,
+            38
+          ]
+        },
+        {
+          "id": "W01",
+          "name": "后掌折心",
+          "en": "Rear junction",
+          "feature": "w01",
+          "first": 900,
+          "count": 540,
+          "x": [
+            54.7,
+            81.3
+          ]
+        },
+        {
+          "id": "W02",
+          "name": "前掌根部折心",
+          "en": "Forefoot root",
+          "feature": "w02",
+          "first": 1440,
+          "count": 540,
+          "x": [
+            131.31,
+            156.69
+          ]
+        },
+        {
+          "id": "W03",
+          "name": "前掌中段折心",
+          "en": "Forefoot center",
+          "feature": "w03",
+          "first": 1980,
+          "count": 540,
+          "x": [
+            172.94,
+            195.06
+          ]
+        },
+        {
+          "id": "W04",
+          "name": "前掌外展折心",
+          "en": "Forefoot flex",
+          "feature": "w04",
+          "first": 2520,
+          "count": 540,
+          "x": [
+            209.07,
+            226.93
+          ]
+        },
+        {
+          "id": "W05",
+          "name": "趾端折心",
+          "en": "Toe junction",
+          "feature": "w05",
+          "first": 3060,
+          "count": 540,
+          "x": [
+            238.2,
+            251.8
+          ]
+        }
+      ]
+    },
+    {
+      "family": "miura",
+      "study": "07",
+      "sourceHash": "cf03ab59b7f10c976d91415f22d487c9edfaca28b8e3a0f42d5fdf8f73a8e597",
+      "paperSha": "5de7ad46ce70debd9bbc747124137ab6a4d6a7cce7eee8f6c9faa643de55e525",
+      "referencePages": "16, 24–30, 32, 39, 48",
+      "lineage": "Independent variant on the SUPER A last",
+      "paper": {
+        "degrees": 34,
+        "min": 0,
+        "max": 65,
+        "a": 18,
+        "b": 15,
+        "sector": 61
+      },
+      "bridge": {
+        "center": 105,
+        "foot": [
+          78.8,
+          131.2
+        ],
+        "apex": 37.6,
+        "clear": [
+          17.6,
+          30.6
+        ]
+      },
+      "probes": [
+        {
+          "id": "M01a",
+          "x": 20.658,
+          "y": 17.173,
+          "z": -1.209,
+          "bottom": 14.345,
+          "top": 21.129,
+          "height": 6.783,
+          "through": true
+        },
+        {
+          "id": "M01b",
+          "x": 20.658,
+          "y": 29.163,
+          "z": -1.209,
+          "bottom": 25.485,
+          "top": 32.348,
+          "height": 6.863,
+          "through": true
+        },
+        {
+          "id": "M02a",
+          "x": 51.114,
+          "y": 14.005,
+          "z": -1.692,
+          "bottom": 9.729,
+          "top": 18.392,
+          "height": 8.663,
+          "through": true
+        },
+        {
+          "id": "M02b",
+          "x": 51.114,
+          "y": 28.914,
+          "z": -1.692,
+          "bottom": 24.804,
+          "top": 33.554,
+          "height": 8.75,
+          "through": true
+        },
+        {
+          "id": "A",
+          "x": 105,
+          "y": 23.6,
+          "z": 3.2,
+          "bottom": 17.6,
+          "top": 30.6,
+          "height": 13,
+          "through": true
+        },
+        {
+          "id": "M03a",
+          "x": 145.479,
+          "y": 13.528,
+          "z": 2.769,
+          "bottom": 10.208,
+          "top": 17.676,
+          "height": 7.468,
+          "through": true
+        },
+        {
+          "id": "M03b",
+          "x": 145.479,
+          "y": 26.871,
+          "z": 2.769,
+          "bottom": 23.379,
+          "top": 31.067,
+          "height": 7.688,
+          "through": true
+        },
+        {
+          "id": "M04a",
+          "x": 180.696,
+          "y": 12.243,
+          "z": 1.118,
+          "bottom": 9.148,
+          "top": 15.217,
+          "height": 6.069,
+          "through": true
+        },
+        {
+          "id": "M04b",
+          "x": 180.696,
+          "y": 22.467,
+          "z": 1.118,
+          "bottom": 19.902,
+          "top": 26.018,
+          "height": 6.116,
+          "through": true
+        },
+        {
+          "id": "M05a",
+          "x": 215.912,
+          "y": 14.665,
+          "z": -0.563,
+          "bottom": 11.993,
+          "top": 17.315,
+          "height": 5.322,
+          "through": true
+        },
+        {
+          "id": "M05b",
+          "x": 215.912,
+          "y": 23.76,
+          "z": -0.563,
+          "bottom": 21.455,
+          "top": 26.808,
+          "height": 5.353,
+          "through": true
+        }
+      ],
+      "revision": "super-a-miura-07",
+      "sha256": "ed64a2a81859acfcd5d6375681995f8e70d58816980e345e49eff2aa7ebec91d",
+      "soleRevision": "study-miura-07",
+      "soleSha256": "f740bfc00f38f10a1db71e252959e933dfb12a309adfb4b6a132e369a8e195c7",
+      "upperRevision": "super-a-knitted-last-07",
+      "wide": false,
+      "sourceSha256": "7994710bc687acfce0d79f5a5c4440f71777742768be1e9b7b9ffbfda3db63b6",
+      "zones": [
+        {
+          "id": "M01",
+          "name": "后掌后段折带",
+          "en": "Heel pleat 1",
+          "feature": "m01",
+          "first": 0,
+          "count": 720,
+          "x": [
+            9.38,
+            47.68
+          ]
+        },
+        {
+          "id": "M02",
+          "name": "后掌前段折带",
+          "en": "Heel pleat 2",
+          "feature": "m02",
+          "first": 720,
+          "count": 720,
+          "x": [
+            39.84,
+            78.14
+          ]
+        },
+        {
+          "id": "M03",
+          "name": "前掌后段折带",
+          "en": "Forefoot pleat 1",
+          "feature": "m03",
+          "first": 1440,
+          "count": 720,
+          "x": [
+            132.44,
+            176.73
+          ]
+        },
+        {
+          "id": "M04",
+          "name": "前掌中段折带",
+          "en": "Forefoot pleat 2",
+          "feature": "m04",
+          "first": 2160,
+          "count": 720,
+          "x": [
+            167.65,
+            211.95
+          ]
+        },
+        {
+          "id": "M05",
+          "name": "前掌前段折带",
+          "en": "Forefoot pleat 3",
+          "feature": "m05",
+          "first": 2880,
+          "count": 720,
+          "x": [
+            202.87,
+            247.16
+          ]
+        }
+      ]
+    },
+    {
+      "family": "yoshimura",
+      "study": "07",
+      "sourceHash": "cf03ab59b7f10c976d91415f22d487c9edfaca28b8e3a0f42d5fdf8f73a8e597",
+      "paperSha": "5de7ad46ce70debd9bbc747124137ab6a4d6a7cce7eee8f6c9faa643de55e525",
+      "referencePages": "16, 24–30, 32, 39, 47–48",
+      "lineage": "Independent variant on the SUPER A last",
+      "paper": {
+        "degrees": 36,
+        "min": 0,
+        "max": 42,
+        "a": 22,
+        "b": 13
+      },
+      "bridge": {
+        "center": 105,
+        "foot": [
+          78.8,
+          131.2
+        ],
+        "apex": 37.6,
+        "clear": [
+          17.6,
+          30.6
+        ]
+      },
+      "probes": [
+        {
+          "id": "Y01",
+          "x": 19.833,
+          "y": 15.216,
+          "z": -1.168,
+          "bottom": 14.288,
+          "top": 19.205,
+          "height": 4.917,
+          "through": true
+        },
+        {
+          "id": "Y02",
+          "x": 43.5,
+          "y": 31.47,
+          "z": -1.668,
+          "bottom": 26.99,
+          "top": 33.746,
+          "height": 6.755,
+          "through": true
+        },
+        {
+          "id": "Y03",
+          "x": 67.167,
+          "y": 11.533,
+          "z": -0.598,
+          "bottom": 9.925,
+          "top": 16.395,
+          "height": 6.47,
+          "through": true
+        },
+        {
+          "id": "A",
+          "x": 105,
+          "y": 23.6,
+          "z": 3.2,
+          "bottom": 17.6,
+          "top": 30.6,
+          "height": 13,
+          "through": true
+        },
+        {
+          "id": "Y04",
+          "x": 142.7,
+          "y": 11.486,
+          "z": 2.949,
+          "bottom": 10.606,
+          "top": 16.11,
+          "height": 5.503,
+          "through": true
+        },
+        {
+          "id": "Y05",
+          "x": 166.1,
+          "y": 25.392,
+          "z": 1.486,
+          "bottom": 22.252,
+          "top": 27.566,
+          "height": 5.314,
+          "through": true
+        },
+        {
+          "id": "Y06",
+          "x": 189.5,
+          "y": 10.482,
+          "z": 0.825,
+          "bottom": 9.13,
+          "top": 13.664,
+          "height": 4.534,
+          "through": true
+        },
+        {
+          "id": "Y07",
+          "x": 212.9,
+          "y": 25.112,
+          "z": -0.335,
+          "bottom": 22.381,
+          "top": 26.752,
+          "height": 4.371,
+          "through": true
+        },
+        {
+          "id": "Y08",
+          "x": 236.3,
+          "y": 17.102,
+          "z": -1.778,
+          "bottom": 16.237,
+          "top": 19.599,
+          "height": 3.362,
+          "through": true
+        }
+      ],
+      "revision": "super-a-yoshimura-07",
+      "sha256": "61d72477b92880870160b07dc61c49d2012d3bc769c95cd1aa1c55a43d66f072",
+      "soleRevision": "study-yoshimura-07",
+      "soleSha256": "922c40a184ff436c8be91eea6f75c498d60c9d1ad078f0395974a3ce466dc2a4",
+      "upperRevision": "super-a-knitted-last-07",
+      "wide": false,
+      "sourceSha256": "7994710bc687acfce0d79f5a5c4440f71777742768be1e9b7b9ffbfda3db63b6",
+      "zones": [
+        {
+          "id": "Y01",
+          "name": "后掌菱面 1",
+          "en": "Heel diamond 1",
+          "feature": "y01",
+          "first": 0,
+          "count": 376,
+          "x": [
+            7.86,
+            43.59
+          ]
+        },
+        {
+          "id": "Y02",
+          "name": "后掌菱面 2",
+          "en": "Heel diamond 2",
+          "feature": "y02",
+          "first": 376,
+          "count": 376,
+          "x": [
+            31.52,
+            67.26
+          ]
+        },
+        {
+          "id": "Y03",
+          "name": "后掌菱面 3",
+          "en": "Heel diamond 3",
+          "feature": "y03",
+          "first": 752,
+          "count": 240,
+          "x": [
+            55.19,
+            79.14
+          ]
+        },
+        {
+          "id": "Y04",
+          "name": "前掌菱面 1",
+          "en": "Forefoot diamond 1",
+          "feature": "y04",
+          "first": 992,
+          "count": 376,
+          "x": [
+            130.86,
+            166.19
+          ]
+        },
+        {
+          "id": "Y05",
+          "name": "前掌菱面 2",
+          "en": "Forefoot diamond 2",
+          "feature": "y05",
+          "first": 1368,
+          "count": 376,
+          "x": [
+            154.26,
+            189.59
+          ]
+        },
+        {
+          "id": "Y06",
+          "name": "前掌菱面 3",
+          "en": "Forefoot diamond 3",
+          "feature": "y06",
+          "first": 1744,
+          "count": 376,
+          "x": [
+            177.66,
+            212.99
+          ]
+        },
+        {
+          "id": "Y07",
+          "name": "前掌菱面 4",
+          "en": "Forefoot diamond 4",
+          "feature": "y07",
+          "first": 2120,
+          "count": 376,
+          "x": [
+            201.06,
+            236.39
+          ]
+        },
+        {
+          "id": "Y08",
+          "name": "前掌菱面 5",
+          "en": "Forefoot diamond 5",
+          "feature": "y08",
+          "first": 2496,
+          "count": 240,
+          "x": [
+            224.46,
+            248.14
+          ]
+        }
+      ]
+    }
+  ]
+}

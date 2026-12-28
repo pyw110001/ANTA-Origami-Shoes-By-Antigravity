@@ -1,3 +1,4 @@
+import { studyFor } from "./study/registry.ts";
 import {displayLabel, type Language} from "./i18n.ts";
 import {
   applyPalettePreset,
@@ -121,6 +122,11 @@ export function activeExperiment(p: CmfProject, b: Book) {
 export function geometryTitle(p: CmfProject) {
   const m = p.asset.manifest,
     t = findTrace(m);
+  const reconstruction=studyFor(m);
+  if(reconstruction){
+    if(reconstruction.family==="waterbomb")return reconstruction.wide ? "水雷折 · 原案外形重建 1.12×" : "水雷折 · 原案外形重建 1.00×";
+    return reconstruction.family==="miura"?"三浦折 · 衍生设计":"吉村折 · 衍生设计";
+  }
   return t?.fold === "waterbomb"
     ? "水雷折 " + (m.revision.endsWith("h112") ? "1.12×" : "1.00×")
     : t?.fold === "miura"

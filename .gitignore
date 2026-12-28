@@ -8,3 +8,4 @@ dist-offline/
 Thumbs.db
 coverage/
 output/playwright/
+output/study/

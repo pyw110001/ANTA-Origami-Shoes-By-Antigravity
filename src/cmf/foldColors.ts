@@ -1,4 +1,5 @@
 import type { CmfManifest, CmfVariant } from "./cmfProject.ts";
+import {studyFor,studyEdition} from "../study/registry.ts";
 import traces from "../journey/gh-traces.json" with { type: "json" };
 
 export const studioEdition = "studio-1";
@@ -39,6 +40,8 @@ const layouts = traces.map((trace) => {
 });
 const empty: FoldZone[] = [];
 export function foldZones(m: CmfManifest): readonly FoldZone[] {
+  const record=studyFor(m);
+  if(record) return record.zones;
   const layout = layouts.find(
     ({ trace: t }) =>
       m.sha256 === t.sha256 &&
@@ -68,8 +71,9 @@ export function validateDetails(
   const result: Pick<CmfVariant, "foldColors" | "detailEdition"> = {};
   const zones = foldZones(m);
   if (r.detailEdition !== undefined) {
-    if (!zones.length || r.detailEdition !== studioEdition) throw Error("鞋面展示版本与原始装配不符");
-    result.detailEdition = studioEdition;
+    const edition=studyFor(m)?studyEdition:studioEdition;
+    if (!zones.length || r.detailEdition !== edition) throw Error("鞋面展示版本与原始装配不符");
+    result.detailEdition = edition;
   }
   if (r.foldColors !== undefined) {
     if (!r.foldColors || typeof r.foldColors !== "object" || Array.isArray(r.foldColors))
@@ -86,7 +90,7 @@ export function validateDetails(
   return result;
 }
 export function editionName(r: CmfVariant) {
-  return r.detailEdition === "studio-1" ? "精修 01" : "原版";
+  return r.detailEdition===studyEdition?"重建 07":r.detailEdition === "studio-1" ? "精修 01" : "原版";
 }
 export function foldRows(m: CmfManifest, r: CmfVariant) {
   const zones = foldZones(m);

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
+import { measure } from "./study/measure.mjs";
+import { studyFor } from "../src/study/registry.ts";
 import { join } from "node:path";
 
 const { version } = JSON.parse(readFileSync("package.json", "utf8"));
@@ -54,5 +56,43 @@ for (const key of ["waterbomb-02", "waterbomb-02-h112", "miura-01", "yoshimura-0
     "Build mismatch " + base,
   );
   console.log(key, sha256);
+}
+const assets = "src/study/assets";
+const source = JSON.parse(readFileSync(join(assets, "construction.json"), "utf8"));
+assert.equal(source.records.length, 4);
+for (const [path, expected] of Object.entries(source.sourceHashes)) {
+  assert.equal(
+    digest(readFileSync(path, "utf8").replaceAll("\r\n", "\n")),
+    expected,
+    "Rebuild required: " + path,
+  );
+}
+assert.equal(digest(JSON.stringify(source.sourceHashes)), source.sourceHash);
+for (const record of source.records) {
+  const m = JSON.parse(readFileSync(join(assets, record.revision + ".json"), "utf8"));
+  assert.equal(studyFor(m)?.sha256, record.sha256, "Unregistered geometry");
+  assert.equal(record.sourceHash, source.sourceHash);
+  const src = readFileSync(join(assets, m.file));
+  assert.equal(digest(src), m.sha256);
+  assert.ok(offline.includes(src.toString("base64")), "Offline missing " + m.file);
+  assert.ok(
+    readdirSync("dist/assets")
+      .filter((n) => n.startsWith(record.revision + "-") && n.endsWith(".glb"))
+      .some((n) => digest(readFileSync(join("dist/assets", n))) === record.sha256),
+    "Web build missing " + m.file,
+  );
+  assert.deepEqual(measure(src, record.family), record.probes, "Apertures mismatch " + record.revision);
+  assert.deepEqual(foldZones(m), record.zones);
+  console.log(record.revision, record.sha256, record.probes.length + " probes");
+}
+for (const file of ["p24", "p25", "p26", "p28", "p29", "p30", "p47-w", "p47-y"]) {
+  const bytes = readFileSync("src/study/reference/" + file + ".jpg");
+  assert.ok(offline.includes(bytes.toString("base64")), "Offline reference " + file);
+  assert.ok(
+    readdirSync("dist/assets")
+      .filter((n) => n.startsWith(file + "-") && n.endsWith(".jpg"))
+      .some((n) => digest(readFileSync(join("dist/assets", n))) === digest(bytes)),
+    "Web reference " + file,
+  );
 }
 console.log("Verified online and single-file releases", version);

@@ -1,3 +1,6 @@
+import { bakeKnit, tangentFrame } from "./exportSurface.ts";
+import {studyFor} from "../study/registry.ts";
+import { sideFrame, type Crop } from "../study/registration.ts";
 import { subscribeLanguage, uiText } from "../i18n.ts";
 import { foldZones, foldRegion, editionName, zoneAt, type FoldZone } from "./foldColors.ts";
 import {bindFoldMaterial, bakeFoldColors} from "./foldMaterial.ts";
@@ -367,18 +370,40 @@ function createForceFlowGroup(shoeBounds: Box3): { group: Group; dispose: () => 
   };
 }
 
-function dataTextureToCanvas(texture: DataTexture): CanvasTexture | null {
-  const img = texture.image as { data?: Uint8Array | Uint8ClampedArray; width?: number; height?: number } | undefined;
+function dataTextureToCanvas(
+  texture: DataTexture,
+  images: Map<object, HTMLCanvasElement>,
+  packRoughness = false,
+): CanvasTexture | null {
+  const img = texture.image as
+    | { data?: Uint8Array | Uint8ClampedArray; width?: number; height?: number }
+    | undefined;
   if (!img?.data || !img.width || !img.height || typeof document === "undefined") return null;
-  const canvas = document.createElement("canvas");
-  canvas.width = img.width;
-  canvas.height = img.height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  const clamped = new Uint8ClampedArray(img.data.length);
-  clamped.set(img.data);
-  ctx.putImageData(new ImageData(clamped, img.width, img.height), 0, 0);
+  // The exporter caches by image identity. Share the pixels across panels,
+  // while keeping UV transforms independent for each material.
+  let canvas = images.get(img.data);
+  if (!canvas) {
+    canvas = document.createElement("canvas");
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    const clamped = new Uint8ClampedArray(img.data);
+    if (packRoughness) {
+      // glTF roughness is G. An opaque white B preserves scalar metalness.
+      for (let i = 0; i < clamped.length; i += 4) {
+        clamped[i] = 0;
+        clamped[i + 2] = 255;
+      }
+    }
+    ctx.putImageData(new ImageData(clamped, img.width, img.height), 0, 0);
+    images.set(img.data, canvas);
+  }
   const out = new CanvasTexture(canvas);
+  out.channel = texture.channel;
+  out.flipY = texture.flipY;
+  out.offset.copy(texture.offset);
+  out.center.copy(texture.center);
   out.wrapS = texture.wrapS;
   out.wrapT = texture.wrapT;
   out.repeat.copy(texture.repeat);
@@ -407,9 +432,19 @@ type ViewerModels =
       highlighted: boolean;
     };
 
+export type StudyLayers={
+ mode:"whole"|"sole"|"array"|"unit"|"exploded";
+ separation?:number;
+ zone?:string;
+ poster?:boolean;
+ probe?:string;
+ registration?:Crop;
+};
 export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, initial: CmfProject) {
   const preview = models.kind === "preview" ? models : null;
-  const inline = !!host.closest(".sa-triplet,.sa-editor,.slide6,.sa-print-capture");
+  const inspecting=!!host.closest(".sa-investigate");
+  const inline = inspecting||!!host.closest(".sa-triplet,.sa-editor,.slide6,.sa-print-capture");
+  let layers: StudyLayers={mode:"whole"};
   const paper=!!host.closest(".sa-print-capture");
   const renderer = new WebGLRenderer({ antialias: true, alpha: inline });
   let focus: ReturnType<typeof traceFocus> | null = null;
@@ -557,6 +592,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     let bridgeMesh: Mesh | null = null;
     let fallbackFoldMesh: Mesh | null = null;
 
+    const isStudy=!!studyFor(frameManifest(index));
     root.traverse(node => {
       if (!(node instanceof Mesh)) return;
       const region = String(node.userData.cmfRegion);
@@ -567,6 +603,15 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       }
       const mask = node.material instanceof MeshStandardMaterial ? node.material.map : null;
       const material = new MeshPhysicalMaterial({ metalness: 0, envMapIntensity: 0.88 });
+      if(isStudy){
+        material.vertexColors=node.geometry.hasAttribute("color");
+        material.side=DoubleSide;
+        material.forceSinglePass=true;
+        if(node.name==='cmf_midsole_window'){
+          material.envMapIntensity=.24;
+          material.specularIntensity=.16;
+        }
+      }
       let upperUniforms: UpperShaderUniforms | null = null;
       let midsoleUniforms: MidsoleShaderUniforms | null = null;
 
@@ -595,7 +640,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
           region === "upper.vamp" || region === "upper.lateral" ||
           region === "upper.medial" || region === "upper.heel" || region === "upper.tongue"
         ) {
-          upperUniforms = applyShoeCmfShader(material, shoeMetrics, region === "upper.tongue");
+          upperUniforms = applyShoeCmfShader(material, shoeMetrics, region === "upper.tongue",isStudy);
         } else if (region.startsWith("midsole.")) {
           midsoleUniforms = applyMidsoleCmfShader(material, shoeMetrics, region);
         }
@@ -721,13 +766,13 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     if(ranges.length){
        const focus=traceFocus(frames[i].root,ranges);
        const point=focus.bounds.getCenter(new Vector3());
-       point.z=focus.bounds.max.z;
+       point.z=studyFor(frameManifest(i))?focus.bounds.min.z:focus.bounds.max.z;
        focus.overlays.forEach(o=>o.geometry.dispose());
        return {node,point};
     }
     const mesh=frames[i]?.parts.find(p=>p.layer==="base"&&p.region===region)?.mesh;
     const point=mesh?new Box3().setFromObject(mesh).getCenter(new Vector3()):new Vector3();
-    point.z=span.z*.36;
+    point.z=span.z*(studyFor(frameManifest(i))?-.36:.36);
     return {point,node}
   }):undefined;
   function setSolo(v:VariantId|null){
@@ -736,8 +781,14 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
   }
   let split:number|null=null;
   let differenceOnly=false;
+  const probePin=inspecting?host.querySelector<HTMLDivElement>(".study-probe"):null;
   const sectionCamera=new OrthographicCamera(-1,1,1,-1,0.0001,6);
-  const cutPlane=new Plane(new Vector3(0,0,-1),0.020+offset.z);
+  // Draw ranges are stateful. Isolating a zone must not crop the same
+  // geometry in the editor, a comparison pane, or a later export.
+  let isolated:BufferGeometry|undefined;
+  const unitBounds=new Box3();
+  const negativeSide=frameManifest(0).orientation.lateral==="-Z";
+  const cutPlane=new Plane(new Vector3(0,0,negativeSide?1:-1),0.020+(negativeSide?-offset.z:offset.z));
   function layout(w:number,h:number,stack:boolean) {
     return split===null&&!solo?tiles(w,h,stack,count):frames.map(()=>({x:0,y:0,width:w,height:h}));
   }
@@ -795,7 +846,8 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     renderer.setScissorTest(true);
     const section=previousView==="section";
     renderer.clippingPlanes=section?[cutPlane]:[];
-    shadow.visible=!section&&!differenceOnly;
+    shadow.visible=!section&&!differenceOnly&&(!inspecting||(layers.mode==="whole"&&!layers.poster&&!layers.registration));
+    const orthographic=section||(inspecting&&previousView==="lateral");
     floorDisc.mesh.visible=!inline&&!section&&!differenceOnly&&floorDisc.material.opacity>0.005;
     layout(width,height,stack).forEach((tile, index) => {
       if(solo&&VARIANT_IDS[index]!==solo)return;
@@ -808,17 +860,53 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
         const x=Math.round(tile.width*split/100);
         renderer.setScissor(index===0?0:x,0,index===0?x:tile.width-x,tile.height);
       }
-      if(section){
+      if(orthographic){
         const h=camera.position.distanceTo(controls.target)*Math.tan(camera.fov*Math.PI/360)/camera.zoom;
         Object.assign(sectionCamera,{left:-h*camera.aspect,right:h*camera.aspect,top:h,bottom:-h});
         sectionCamera.position.copy(camera.position);
         sectionCamera.quaternion.copy(camera.quaternion);
+        if(layers.poster)sectionCamera.rotateZ(-.467);
+        if(inspecting && layers.registration){
+          // Lock this comparison to the P.25 side elevation. Registration
+          // changes only the camera. The asset and its scale stay untouched.
+          const frame = sideFrame(layers.registration);
+          const x = frame.x + offset.x;
+          const y = frame.y + offset.y;
+          Object.assign(sectionCamera, {
+            left: -frame.halfWidth,
+            right: frame.halfWidth,
+            top: frame.halfHeight,
+            bottom: -frame.halfHeight,
+          });
+          sectionCamera.position.set(x, y, -1);
+          sectionCamera.lookAt(x, y, 0);
+        }
         sectionCamera.updateProjectionMatrix();
       }
-      renderer.render(scene,section?sectionCamera:camera);
+      renderer.render(scene,orthographic?sectionCamera:camera);
+      // The pin follows the measured section, including orbit, zoom and
+      // orthographic changes. It is a screen overlay, not part of the GLB.
+      if(probePin&&index===0){
+        const sample=layers.probe?studyFor(frameManifest(index))?.probes.find(p=>p.id===layers.probe):undefined;
+        probePin.hidden=true;
+        if(sample) {
+          const toScreen=(y:number)=>{
+            const v=new Vector3(sample.x,y,sample.z).multiplyScalar(.001)
+              .applyMatrix4(frames[index].root.matrixWorld).project(orthographic?sectionCamera:camera);
+            return [tile.x+(v.x+1)*tile.width/2,height-tile.y-(v.y+1)*tile.height/2];
+          };
+          const [x1,y1]=toScreen(sample.top),[x2,y2]=toScreen(sample.bottom);
+          const x=(x1+x2)/2,y=(y1+y2)/2;
+          probePin.style.left=x+"px";probePin.style.top=y+"px";
+          probePin.style.setProperty("--line",Math.hypot(x1-x2,y1-y2)+"px");
+          probePin.style.setProperty("--turn",Math.atan2(x1-x2,y2-y1)+"rad");
+          probePin.dataset.code=sample.id;
+          probePin.hidden=x<3||x>width-3||y<5||y>height-5;
+        }
+      }
       const anchor=anchors?.[index];
       if(anchor){
-        const pos=anchor.point.clone().project(section?sectionCamera:camera);
+        const pos=anchor.point.clone().project(orthographic?sectionCamera:camera);
         anchor.node.hidden=Math.abs(pos.x)>.94||Math.abs(pos.y)>.90;
         anchor.node.style.left=(tile.x+(pos.x+1)*tile.width/2)+"px";
         anchor.node.style.top=(height-tile.y-(pos.y+1)*tile.height/2)+"px";
@@ -847,8 +935,10 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
   }
 
   function computeCameraPose(view: CmfView): { position: Vector3; target: Vector3 } {
+    const leftFacing=inspecting||negativeSide;
     const direction = inline ? (host.closest(".sa-home") ? new Vector3(.54,.235,-1) : new Vector3(.32,.27,1)) : new Vector3(.24,.34,1);
     const target = new Vector3(0, span.y * 0.46, 0);
+    if(leftFacing)direction.set(.29,.136,-1);
     if (view === "lateral") direction.set(0, models.kind === "forms" ? 0 : 0.08, 1);
     if (view === "medial") direction.set(0, 0.1, -1);
     if (view === "top") direction.set(0, 1, 0.001);
@@ -866,16 +956,30 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       direction.set(0.3, 0.68, 1);
       target.set(span.x * 0.24, span.y * 0.52, span.z * 0.13);
     }
+    if(leftFacing && view!=="oblique"){ direction.z*=-1;target.z*=-1; }
     if (preview?.detail) {
       fitBounds.getCenter(target);
       direction.set(-0.075, 0.13, 1);
     }
+    if(inspecting && (layers.mode==="sole"||layers.mode==="array") && (view==="lateral"||view==="oblique"))target.y=span.y*.218;
+    if(inspecting&&layers.poster)direction.set(.068,.094,-1);
+    if(inspecting && layers.mode==="exploded")target.y=span.y*.54;
     direction.normalize();
     const panel = layout(Math.max(2,size.width),Math.max(2,size.height),stacked)[0];
     const zoom = preview?.detail ? 0.94 : view === "midfoot" ? .40 : view === "detail" ? 0.39 : view === "fore" ? 0.36 : view === "upperDetail" ? 0.38 : preview?0.90:
-      view === "oblique" && host.closest(".sa-home") ? 0.89 : 1;
-    const distance = cameraDistance(direction, target, panel) * zoom;
-    const position = target.clone().addScaledVector(direction, distance);
+      view === "oblique" && host.closest(".sa-home") ? (leftFacing?.91:.89) : 1;
+    if(inspecting&&layers.mode==="unit"&&!unitBounds.isEmpty()){
+      unitBounds.getCenter(target);
+      const d=unitBounds.getSize(new Vector3());
+      const distance=Math.max(d.z*.56,Math.max(d.x*panel.height/panel.width,d.y)*.74 / Math.tan(camera.fov*Math.PI/360));
+      return {position:target.clone().addScaledVector(direction,distance),target};
+    }
+    const flatStudy=inspecting&&(layers.mode==="array"||layers.mode==="sole")&&view==="lateral";
+    const distance = flatStudy?
+        Math.max(span.x*.547/panel.width*panel.height,span.y*.25)/Math.tan(camera.fov*Math.PI/360):
+        cameraDistance(direction, target, panel) * zoom;
+    const fit=inspecting&&layers.poster?Math.max(distance,.103/Math.tan(camera.fov*Math.PI/360)):distance;
+    const position = target.clone().addScaledVector(direction, fit);
     return { position, target };
   }
 
@@ -901,7 +1005,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
         frame.root.updateMatrixWorld(true);
         for(const part of frame.parts){
           if(part.layer!=="base")continue;
-          part.material.side=section?DoubleSide:FrontSide;
+          part.material.side=section||part.material.forceSinglePass?DoubleSide:FrontSide;
           part.material.needsUpdate=true;
           if(section&&!part.contour){
             const plane=cutPlane.clone().applyMatrix4(part.mesh.matrixWorld.clone().invert());
@@ -948,7 +1052,15 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
 
   function setLighting(preset: StudioLighting, options?: { instant?: boolean }) {
     currentLighting = preset;
-    const spec = LIGHTING_PRESETS[preset];
+    const spec:LightingSpec = inspecting && layers.poster ? {
+      ...LIGHTING_PRESETS["dark-rim"],
+      // P.28 only. Cooler bounce picks out the returns without altering CMF.
+      keyColor:0xe7fdff,keyPos:[.14,.86,-.49],keyIntensity:2.26,
+      fillColor:0x449ee8,fillPos:[-.8,-.28,-.5],fillIntensity:1.12,
+      rimColor:0xcbf8ff,rimPos:[-.43,.73,.37],rimIntensity:1.77,
+      kickerColor:0x67ccff,kickerPos:[.32,.07,-.82],kickerIntensity:.52,
+      envIntensity:.36,ambientIntensity:.16,exposure:1.07,
+    } : LIGHTING_PRESETS[preset];
     const targetBg = new Color(spec.backdrop);
     const targetAmbient = new Color(spec.ambientColor);
     const targetKey = new Color(spec.keyColor);
@@ -1131,7 +1243,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       mesh.visible = Boolean(print?.enabled);
       if (!print) return;
       material.color.set(print.color);
-      if(part.region==="upper.heel") material.color.lerp(new Color(assignment.color),part.refined?.73:.52);
+      if(part.region==="upper.heel"&&!part.material.forceSinglePass) material.color.lerp(new Color(assignment.color),part.refined?.73:.52);
       material.roughness = 0.86 - print.gloss * 0.71;
       material.bumpScale = (part.refined ? .000055 : foldMaterials ? 0.00042 : 0.0032) * print.relief;
       material.specularIntensity = foldMaterials ? 0.28 + print.gloss * 0.45 : 0.48 + print.gloss * 0.52;
@@ -1464,7 +1576,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       const enabled=!!values[i];
       if (enabled && frame.dustShields.length === 0) {
         for (const part of frame.parts) {
-          if (part.layer !== "base" || part.region !== "midsole.window") continue;
+          if (part.layer !== "base" || part.region !== "midsole.window" || part.mesh.name==="cmf_midsole_inlay") continue;
           const geometry = buildInflatedWindowGeometry(part.mesh.geometry, 0.00045);
           const material = new MeshPhysicalMaterial({
             color: "#d4e3df",
@@ -1536,66 +1648,91 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
 
     const exportRoot = new Group();
     exportRoot.name = "SUPER_A_CMF_BAKED";
-    const recipe=recipeAt(lastProject,frameIndex);
-    const m=frameManifest(frameIndex);
-    exportRoot.userData={sourceSha:m.sha256,revision:m.revision,upper:recipe.detailEdition??"original",recipe:recipe.name,foldColors:recipe.foldColors};
-    const bakedGeometry:BufferGeometry[]=[];
+    const recipe = recipeAt(lastProject, frameIndex);
+    const m = frameManifest(frameIndex);
+    const study = studyFor(m);
+    exportRoot.userData = {
+      sourceSha: m.sha256,
+      revision: m.revision,
+      upper: recipe.detailEdition ?? "original",
+      recipe: recipe.name,
+      foldColors: recipe.foldColors,
+      ...(study
+        ? {
+            paper: study.paper,
+            sourceHash: study.sourceHash,
+            soleSha256: study.soleSha256,
+            referencePages: study.referencePages,
+            lineage: study.lineage,
+            pattern: recipe.patternRecipe,
+          }
+        : {}),
+    };
+    const bakedGeometry: BufferGeometry[] = [];
+    const images = new Map<object, HTMLCanvasElement>();
+    const roughImages = new Map<object, HTMLCanvasElement>();
     const tempTextures: CanvasTexture[] = [];
     const tempMaterials: MeshPhysicalMaterial[] = [];
 
-    sourceFrame.root.updateMatrixWorld(true);
-    sourceFrame.root.traverse(node => {
-      if (!(node instanceof Mesh)) return;
-      if (!node.visible || node.userData.cmfHelper) return;
-      // Skip non-mesh helper children (e.g. force-flow overlay meshes)
-      let ancestor = node.parent;
-      while (ancestor) {
-        if (ancestor.userData?.cmfHelper) return;
-        ancestor = ancestor.parent;
-      }
-
-      const clone = new Mesh(node.geometry);
-      clone.name = node.name || "cmf_mesh";
-      node.matrixWorld.decompose(clone.position, clone.quaternion, clone.scale);
-
-      const srcMat = node.material;
-      if (srcMat instanceof MeshPhysicalMaterial) {
-        const bakedMat = srcMat.clone();
-        if (bakedMat.map instanceof DataTexture) {
-          const canvasTex = dataTextureToCanvas(bakedMat.map);
-          if (canvasTex) tempTextures.push(canvasTex);
-          bakedMat.map = canvasTex;
-        }
-        if (bakedMat.bumpMap instanceof DataTexture) {
-          const canvasBump = dataTextureToCanvas(bakedMat.bumpMap);
-          if (canvasBump) tempTextures.push(canvasBump);
-          bakedMat.bumpMap = canvasBump;
-        }
-        if (bakedMat.normalMap instanceof DataTexture) {
-          const canvasNormal = dataTextureToCanvas(bakedMat.normalMap);
-          if (canvasNormal) tempTextures.push(canvasNormal);
-          bakedMat.normalMap = canvasNormal;
-        }
-        if (bakedMat.roughnessMap instanceof DataTexture) {
-          const canvasRough = dataTextureToCanvas(bakedMat.roughnessMap);
-          if (canvasRough) tempTextures.push(canvasRough);
-          bakedMat.roughnessMap = canvasRough;
-        }
-        if(node.name==="cmf_midsole_folds" && recipe.foldColors && foldZones(m).length){
-          clone.geometry=bakeFoldColors(node.geometry,foldZones(m),recipe);
-          bakedGeometry.push(clone.geometry);
-          bakedMat.vertexColors=true;
-          bakedMat.color.set(0xffffff);
-        }
-        tempMaterials.push(bakedMat);
-        clone.material = bakedMat;
-      } else {
-        clone.material = Array.isArray(srcMat) ? srcMat[0] : srcMat;
-      }
-      exportRoot.add(clone);
-    });
-
     try {
+      sourceFrame.root.updateMatrixWorld(true);
+      sourceFrame.root.traverse((node) => {
+        if (!(node instanceof Mesh)) return;
+        if (!node.visible || node.userData.cmfHelper) return;
+        // Skip non-mesh helper children (e.g. force-flow overlay meshes)
+        let ancestor = node.parent;
+        while (ancestor) {
+          if (ancestor.userData?.cmfHelper) return;
+          ancestor = ancestor.parent;
+        }
+
+        const clone = new Mesh(node.geometry);
+        clone.name = node.name || "cmf_mesh";
+        node.matrixWorld.decompose(clone.position, clone.quaternion, clone.scale);
+
+        const srcMat = node.material;
+        if (srcMat instanceof MeshPhysicalMaterial) {
+          const bakedMat = srcMat.clone();
+          tempMaterials.push(bakedMat);
+          if (bakedMat.emissive.getHex() === 0) bakedMat.emissiveIntensity = 1;
+          if (!bakedMat.bumpMap) bakedMat.bumpScale = 1;
+          for (const slot of ["map", "bumpMap", "normalMap", "roughnessMap"] as const) {
+            const texture = bakedMat[slot];
+            if (!(texture instanceof DataTexture)) continue;
+            const pack = slot === "roughnessMap" && !bakedMat.metalnessMap;
+            const map = dataTextureToCanvas(texture, pack ? roughImages : images, pack);
+            if (map) tempTextures.push(map);
+            bakedMat[slot] = map;
+            if (pack) bakedMat.metalnessMap = map;
+          }
+          if (node.name === "cmf_midsole_folds" && recipe.foldColors && foldZones(m).length) {
+            clone.geometry = bakeFoldColors(node.geometry, foldZones(m), recipe);
+            bakedGeometry.push(clone.geometry);
+            bakedMat.vertexColors = true;
+            bakedMat.color.set(0xffffff);
+          }
+          const panel = sourceFrame.parts.find((p) => p.mesh === node);
+          if (study && panel) {
+            clone.userData = { cmfRegion: panel.region, cmfLayer: panel.layer };
+          }
+          if (bakedMat.normalMap || (study && panel?.upperUniforms)) {
+            if (clone.geometry === node.geometry) {
+              clone.geometry = node.geometry.clone();
+              bakedGeometry.push(clone.geometry);
+            }
+            if (bakedMat.normalMap) tangentFrame(clone.geometry);
+            if (study && panel?.upperUniforms) {
+              bakeKnit(renderer, clone.geometry, node.matrixWorld, bakedMat.color, panel.upperUniforms);
+              bakedMat.vertexColors = true;
+            }
+          }
+          clone.material = bakedMat;
+        } else {
+          clone.material = Array.isArray(srcMat) ? srcMat[0] : srcMat;
+        }
+        exportRoot.add(clone);
+      });
+
       const exporter = new GLTFExporter();
       const buffer = await exporter.parseAsync(exportRoot, { binary: true });
       if (!(buffer instanceof ArrayBuffer)) {
@@ -1603,7 +1740,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       }
       return new Blob([buffer], { type: "model/gltf-binary" });
     } finally {
-      for(const g of bakedGeometry)g.dispose();
+      for (const g of bakedGeometry) g.dispose();
       for (const t of tempTextures) t.dispose();
       for (const m of tempMaterials) m.dispose();
     }
@@ -1634,10 +1771,11 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
         const assignment = palette[part.region];
         if (!assignment) continue;
         part.colorBands?.(variant);
-        const detailed=variant.detailEdition==="studio-1";
+        const builtIn=!!studyFor(frameManifest(index));
+        const detailed=builtIn||variant.detailEdition==="studio-1";
         if(part.refined!==detailed){
           part.refined=detailed;
-          if(hasRevision(part.mesh.name)){
+          if(!builtIn&&hasRevision(part.mesh.name)){
             let geom=part.original;
             if(detailed){
               if(!foldZones(frameManifest(index)).length)throw Error("鞋面展示版本不匹配");
@@ -1696,7 +1834,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     }
     const target=b.getCenter(new Vector3());
     const high=/lace|tongue|vamp/.test(region);
-    const dir=new Vector3(region.includes("heel")?-.48:high?.65:.2,high?3.2:.17,region.includes("medial")?-1:1).normalize();
+    const dir=new Vector3(region.includes("heel")?-.48:high?.65:.2,high?3.2:.17,(region.includes("medial")?-1:1)*(negativeSide?-1:1)).normalize();
     if(high)target.y=b.max.y;
     else target.z=dir.z>0?b.max.z:b.min.z;
     const distance=high?span.length()*.86:Math.max(span.length()*.37,Math.min(span.length()*.81,b.getSize(new Vector3()).length()*1.65));
@@ -1771,9 +1909,9 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     const tile = panels[index];
     camera.aspect = tile.width / tile.height;
     camera.updateProjectionMatrix();
-    ray.setFromCamera(new Vector2(2 * (x - tile.x) / tile.width - 1, 2 * (y - tile.y) / tile.height - 1), previousView==="section"?sectionCamera:camera);
+    ray.setFromCamera(new Vector2(2 * (x - tile.x) / tile.width - 1, 2 * (y - tile.y) / tile.height - 1), previousView==="section"||(inspecting&&previousView==="lateral")?sectionCamera:camera);
     const hit = ray.intersectObject(frames[index].root, true).find(item =>
-      item.object.userData.cmfLayer==="base" && item.object instanceof Mesh && item.object.material.visible &&
+      item.object.visible && item.object.userData.cmfLayer==="base" && item.object instanceof Mesh && item.object.material.visible &&
       (previousView!=="section"||cutPlane.distanceToPoint(item.point)>=0));
     if(hit){
       const id=String(hit.object.userData.cmfRegion);
@@ -1801,6 +1939,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height, false);
     if (!previousView) return;
+    if(inspecting&&layers.mode==="unit"){ setView(previousView,{instant:true}); return; }
     const distance = cameraDistance(dir, controls.target, layout(width,height,stacked)[0]);
     const factor = distance / previousDistance;
     if (Number.isFinite(factor) && factor > 0) {
@@ -2169,6 +2308,47 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
         }
       });
     },
+    setStudy(next:StudyLayers){
+      if(!inspecting) return;
+      const unit=next.mode==="unit";
+      const fit=layers.mode!==next.mode||layers.poster!==next.poster||unit&&layers.zone!==next.zone;
+      unitBounds.makeEmpty();
+      const relight=!!layers.poster!==!!next.poster;
+      layers=next;
+      if(relight)setLighting(currentLighting,{instant:true});
+      const split=next.mode==="exploded"?next.separation??.7:0;
+      controls.minDistance=unit?.018:span.length()*.26;
+      camera.zoom=1/(1+split*.57+(next.poster?.038:0));
+      frames.forEach((frame,i)=>{
+        const recipe=recipeAt(lastProject,i);
+        for(const part of frame.parts){
+          const mesh=part.mesh;
+          const upper=part.region.startsWith("upper.");
+          const rail=part.region==="midsole.shell"||mesh.name==="cmf_midsole_inlay";
+          const sole=part.region==="outsole.rubber";
+          const hidden=unit ? part.region!==foldRegion : next.mode==="array"?(upper||rail||sole):next.mode==="sole"?upper:false;
+          mesh.visible=!hidden&&(part.layer==="base"||!!recipe.assignments[part.region]?.[part.layer]?.enabled);
+          if(!studyFor(frameManifest(i)))continue;
+          const rest=mesh.userData.restPose??(mesh.userData.restPose=mesh.position.clone());
+          const dy=upper?.048:sole?-.031:rail?((mesh.name==="cmf_midsole_lower_rail"||mesh.name==="cmf_midsole_inlay")?-.015:.014):0;
+          mesh.position.copy(rest);mesh.position.y+=dy*split;
+          if(part.colorBands){
+            const zone=unit&&foldZones(frameManifest(i)).find(z=>z.id===next.zone);
+            if(zone){
+              isolated??=part.original.clone();
+              mesh.geometry=isolated;
+              isolated.setDrawRange(3*zone.first,3*zone.count);
+              const pos=isolated.getAttribute("position"),v=new Vector3();
+              mesh.updateWorldMatrix(true,false);
+              for(let j=3*zone.first;j<3*(zone.first+zone.count);j++)
+                unitBounds.expandByPoint(v.fromBufferAttribute(pos,j).applyMatrix4(mesh.matrixWorld));
+            }else mesh.geometry=part.original;
+          }
+          if(part.colorBands)part.colorBands(!unit&&next.zone?{...recipe,foldColors:{[next.zone]:"#18b3a4"}}:recipe);
+        }
+      });
+      if(fit && previousView)setView(previousView,{instant:true});else render();
+    },
     setAssembly(fraction:number) {
       camera.zoom=1/(1+fraction*0.22);
       // Translate rigid components in world Y, accounting for the local axes in the source GLB.
@@ -2218,6 +2398,7 @@ export function createCmfViewer(host: HTMLDivElement, models: ViewerModels, init
       renderer.domElement.removeEventListener("pointerdown", start);
       renderer.domElement.removeEventListener("pointerup", pick);
       renderer.domElement.remove();
+      isolated?.dispose();
       for (const frame of frames) {
         disposeFrameState(frame);
       }
