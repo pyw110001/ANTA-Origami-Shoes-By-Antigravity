@@ -1,12 +1,25 @@
-# SUPER A 7.0 ｜ 折纸鞋履 CMF 设计工作台
+# SUPER A 7.1 ｜ 折纸鞋履 CMF 与工程评审工作台
 
-[在线打开工作台](https://pyw110001.github.io/ANTA-Origami-Shoes-By-Antigravity/) · [设计推导与量测](docs/study-7.md) · [三维模型](#三维模型) · [本地运行](#本地运行)
+[在线工程评审](https://pyw110001.github.io/ANTA-Origami-Shoes-By-Antigravity/#engineering) · [在线 CMF 工作台](https://pyw110001.github.io/ANTA-Origami-Shoes-By-Antigravity/) · [工程评审与离线交付](docs/engineering-7.1.md) · [设计推导与量测](docs/study-7.md) · [三维模型](#三维模型) · [本地运行](#本地运行)
 
 SUPER A 用同一套色彩、材料与表面工艺（CMF）比较三种折纸鞋底。选定鞋型后，可以追溯一个折面的来历，单独调整它的颜色，最后把主推版本整理成评审提案与用料表。
 
 [![海雾蓝同色选评，从左到右为水雷折、三浦折、吉村折](docs/images/studio-7.jpg)](https://pyw110001.github.io/ANTA-Origami-Shoes-By-Antigravity/)
 
 **首次打开**使用英文界面、深色外观和轮廓光，默认选中海雾蓝水雷折。点右上角 **中文** 切换语言。拖动整鞋旋转，滚轮缩放。灯光、界面深浅色和鞋款配方可以分别调整。
+
+## 先用二维图评审鞋底
+
+点击 CMF 顶栏的 **Drawings / 工程评审** 可沿用选定鞋型。直接打开[在线工程评审](https://pyw110001.github.io/ANTA-Origami-Shoes-By-Antigravity/#engineering)时，默认显示水雷折三视图，批注为空。中文离线交付版内置 5 条 V01 示例批注。两种入口都可以打开已保存的 `.engineering.json` 工程。
+
+[![SUPER A 7.1 工程评审，水雷折三视图、前掌和后跟横剖面及三维预览](docs/images/engineering-7.1.png)](https://pyw110001.github.io/ANTA-Origami-Shoes-By-Antigravity/#engineering)
+
+1. 三视图来自同一套整鞋网格。拖动 C、E 剖线或输入距后跟的 X 值，检查横剖面。点选 W03 或 H1 联动定位。
+2. 选定视图，导入 PDF、SVG 或图片。用已知长度做两点校准，再对齐后跟和接地位置。未校准的底图在导出时自动排除。
+3. 描龙骨线，按相同口径录入前后掌脚下厚度。包裹高度与剖面外包高度独立记录。添加带位置、建议改变量和照片的批注。
+4. 保存独立工程 JSON，导出分层 SVG 或 A2 评审 PDF。用图纸上的 100 mm 校核尺检查打印比例。
+
+**范围**　P.25 是设计原稿，64.5 mm 是校准示例。正式楦图和样件读数须另行核准。工程读数与批注不修改三维网格。
 
 ## 从一处折面开始
 
@@ -90,7 +103,7 @@ npm run verify:release
 | --- | --- |
 | `npm run build` | 生成 `dist/` 网页，可用 `npm run preview` 预览。推送到 `main` 会触发 [GitHub Pages 工作流](.github/workflows/pages.yml)。 |
 | `npm run build:offline` | 生成可双击打开的 `dist-offline/index.html`，内嵌模型与计算线程。 |
-| `npm run verify:release` | 核对版本、两代八份整鞋、着色面段、生成脚本、测点与参考图的打包范围。 |
+| `npm run verify:release` | 核对版本、两代八份整鞋、着色面段、生成脚本、测点、参考图、工程评审模块和 PDF 字体。 |
 | `npm run build:study` | 按源码重新生成 7.0 研究资产，覆盖同名 GLB 与记录，同时将独立鞋底、纸样和量测表写入 `output/study/`。常规运行无需执行。 |
 
 **资料范围**　网页与离线版均使用《cn折纸交流汇报-安踏&同济大学》第 24、25、26、28、29、30、47 页的 [8 张局部参考图](src/study/reference/)，其中第 47 页有两张折纸母型图。仓库不含完整汇报 PDF。推导公式、参考文献、纸样导出与 Blender 重建方法见[设计研究记录](docs/study-7.md)。

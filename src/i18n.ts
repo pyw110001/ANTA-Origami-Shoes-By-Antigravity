@@ -27,7 +27,8 @@ function applyLanguage(next: Language) {
   for (const handler of listeners) handler();
 }
 export function initLanguage() {
-  applyLanguage(readLanguage());
+  const initial = typeof document !== "undefined" && document.documentElement.dataset.engineering==="zh" ? "zh" : readLanguage();
+  applyLanguage(initial);
 }
 export function setLanguage(next: Language) {
   try {

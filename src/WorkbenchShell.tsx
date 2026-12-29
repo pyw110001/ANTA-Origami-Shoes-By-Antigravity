@@ -1,6 +1,6 @@
 import { uiText, getLanguage, setLanguage } from "./i18n.ts";
 import { Menu } from "./StudioControls.tsx";
-import { Play, AlignJustify } from "lucide-react";
+import { Play, AlignJustify, DraftingCompass } from "lucide-react";
 import { mainRoutes, type Theme } from "./workflow.ts";
 import { type Book, type Review, type Candidate } from "./review.ts";
 import type { CmfProject, VariantId, CmfAsset, ShoeFold } from "./cmf/cmfProject.ts";
@@ -8,6 +8,7 @@ import type { StudioLighting } from "./motion/gsapSetup.ts";
 
 const chapters = ["鞋型选评", "CMF 设计", "方案对比", "提案交付"];
 export interface Flow {
+  engineering:(asset?: CmfAsset, variant?: VariantId, zone?: string)=>void;
   origins:(family:ShoeFold,wide?:boolean)=>void;
   forceFlow: boolean;
   toggleForce: () => void;
@@ -345,6 +346,11 @@ export function WorkbenchShell({
             ))}
           </nav>
           <div className="sa-actions">
+            <button className="sa-drawing" onClick={()=>flow.engineering()}
+              aria-label={getLanguage()==="zh"?"工程评审":"Engineering review"}
+              title={getLanguage()==="zh"?"工程评审":"Engineering review"}>
+              <DraftingCompass size={17}/><span>{getLanguage()==="zh"?"工程评审":"Drawings"}</span>
+            </button>
             <button
               onClick={() => {
                 onNavigate?.();

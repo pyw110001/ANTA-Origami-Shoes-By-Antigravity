@@ -1353,3 +1353,14 @@
   html:lang(en) .sa-tabline > button:first-child strong { overflow-wrap: anywhere; }
   html:lang(en) .sa-tabline > div button { font-size: clamp(11px, 3.05vw, 12px) !important; }
 }
+
+/* Keep the engineering entry clear of the centred four-step CMF navigation. */
+.atelier .sa-actions > button.sa-drawing { gap:5px }
+@media (min-width:681px) and (max-width:1190px) {
+  .atelier .sa-actions > button.sa-drawing span { display:none }
+}
+@media (min-width:681px) and (max-width:835px) {
+  .atelier .sa-head > .design-stage-tabs { gap:12px; left:46%!important }
+  .atelier .sa-head .design-stage-tabs button { font-size:12px }
+  .atelier .sa-actions button { padding-inline:6px }
+}

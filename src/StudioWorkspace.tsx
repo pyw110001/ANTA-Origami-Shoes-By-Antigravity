@@ -43,8 +43,10 @@ export function StudioWorkspace(props: StudioProps) {
   const { bindings } = props,
     { flow } = bindings;
   const confirm = useRef<(() => void) | null>(null);
+  const openDrawing = useRef<(() => void) | null>(null);
   const navigation = {
     ...flow,
+    engineering: () => openDrawing.current ? openDrawing.current() : flow.engineering(),
     go: (route: number) => {
       if (route === 4 && flow.chapter === 0 && confirm.current) confirm.current();
       else flow.go(route);
@@ -62,7 +64,7 @@ export function StudioWorkspace(props: StudioProps) {
     >
       <div className="studio6">
         {flow.chapter === 0 ? (
-          <Home {...props} confirm={confirm} />
+          <Home {...props} confirm={confirm} openDrawing={openDrawing} />
         ) : flow.chapter === 5 ? (
           <Compare {...props} />
         ) : (
@@ -98,7 +100,8 @@ function Home({
   project,
   bindings: { flow },
   confirm,
-}: StudioProps & { confirm: { current: (() => void) | null } }) {
+  openDrawing,
+}: StudioProps & { confirm: { current: (() => void) | null }; openDrawing: { current: (() => void) | null } }) {
   const [wide, setWide] = useState(flow.wide);
   const [archive,setArchive]=useState(!!findTrace(project.asset.manifest));
   const forms=lineup(wide,archive);
@@ -150,8 +153,10 @@ function Home({
     );
   useLayoutEffect(() => {
     confirm.current = apply;
+    openDrawing.current = () => flow.engineering(form.asset,blue?"A":"B",focus);
     return () => {
       confirm.current = null;
+      openDrawing.current = null;
     };
   });
   const pick = (i: number, r: string, _x: number, _y: number, id?: string) => {

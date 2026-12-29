@@ -15,7 +15,9 @@ export default defineConfig(({ mode }) => {
     base: "./",
     plugins: offline ? [react(), viteSingleFile(),version] : [react(),version],
     worker: {
-      format: "es",
+      // A file:// page has an opaque origin. Chrome rejects module Workers
+      // from its blob:null URLs, but permits self-contained classic workers.
+      format: offline ? "iife" : "es",
     },
     build: offline
       ? {outDir:"dist-offline"}

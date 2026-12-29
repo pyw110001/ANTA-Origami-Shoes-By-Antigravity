@@ -4,7 +4,8 @@ import type {ShoeFold} from "./cmf/cmfProject.ts";
 import { uiText } from "./i18n.ts";
 import { seed, freeze, removeVersion, workingProject, plan, withPlan } from "./portfolio.ts";
 import { StudioWorkspace, PresentationDeck } from "./StudioWorkspace.tsx";
-import { useMemo, useSyncExternalStore } from "react";
+import { lazy, Suspense, useMemo, useSyncExternalStore } from "react";
+import type { Undo } from "./engineering/model.ts";
 import { getLanguage, subscribeLanguage } from "./i18n.ts";
 import { chapterFor, restoredWorkspace, readTheme, saveTheme, type Theme, type Workspace } from "./workflow.ts";
 import { readArchive, writeArchive } from "./reviewArchive.ts";
@@ -43,6 +44,7 @@ import { findTrace } from "./journey/journeyData.ts";
 import { DURATION_MED, EASE_OUT, gsap, useGSAP } from "./motion/gsapSetup.ts";
 
 export type WaterbombOpening = "nominal" | "wide";
+const Engineering = lazy(()=>import("./engineering/Engineering.tsx"));
 
 function openingForAsset(asset: CmfAsset): WaterbombOpening {
   return [WIDE_WATERBOMB,STUDIO_WIDE].some(a=>a.manifest.sha256===asset.manifest.sha256) ? "wide" : "nominal";
@@ -66,6 +68,21 @@ export default function App() {
   const [book, setBook] = useState(() => seed(emptyBook(), cmf));
   const [wide, setWide] = useState(false);
   const [origin,setOrigin]=useState<{family:ShoeFold;wide:boolean}|null>(null);
+  const drawings = useRef(new Map<string,Undo>());
+  useEffect(()=>{
+    const warnOnExit=(event:BeforeUnloadEvent)=>{
+      if (Array.from(drawings.current.values()).some(h=>h.saved!==h.now)) {
+        event.preventDefault();
+        event.returnValue=true;
+      }
+    };
+    window.addEventListener("beforeunload",warnOnExit);
+    return ()=>window.removeEventListener("beforeunload",warnOnExit);
+  },[]);
+  const [engineering,setEngineering] = useState<{asset:CmfAsset; variant:VariantId; zone:string}|null>(()=>
+    location.hash==="#engineering" || document.documentElement.dataset.engineering
+      ? {asset:STUDIO_ENTRIES[0].asset,variant:"A",zone:""} : null);
+  const [studioOpened,setStudioOpened]=useState(!engineering);
   const [forceFlow, setForce] = useState(false);
   const [feature, setFeature] = useState("");
   const [lighting, setLighting] = useState<Flow["lighting"]>("dark-rim");
@@ -452,6 +469,7 @@ export default function App() {
   }
 
   const flow: Flow = {
+    engineering:(asset=cmf.asset, v=variant, zone=feature)=>setEngineering({asset,variant:v,zone}),
     origins:(family,expanded)=>setOrigin({family,wide:expanded??wide}),
     camera,
     forceFlow,
@@ -617,7 +635,7 @@ export default function App() {
   return (
     <>
       <div
-        inert={presenting}
+        inert={presenting || !!engineering}
         ref={stageHostRef}
         className="stage-transition-host"
         data-stage={stage}
@@ -626,7 +644,7 @@ export default function App() {
         data-opening={waterbombOpening}
         data-focus-region={resolvedFocusRegion ?? ""}
       >
-        {activeWorkspace}
+        {studioOpened&&activeWorkspace}
         {origin&&<Origins initial={origin.family} wide={origin.wide} close={()=>setOrigin(null)}
           onDesign={({entry,wide:nextWide,zone,view})=>{
             setOrigin(null);
@@ -641,6 +659,16 @@ export default function App() {
           </div>
         )}
       </div>
+      {engineering && (
+        <Suspense fallback={<div className="lab-busy" role="status">SUPER A · 7.1</div>}>
+          <Engineering entry={engineering} library={library} documents={drawings.current}
+            close={()=>{
+              setStudioOpened(true);
+              setEngineering(null);
+              requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>(".sa-drawing")?.focus({preventScroll:true}));
+            }}/>
+        </Suspense>
+      )}
       {slide !== null && (
         <div
           className="stage-transition-host presentation"

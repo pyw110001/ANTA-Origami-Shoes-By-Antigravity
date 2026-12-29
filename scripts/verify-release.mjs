@@ -21,6 +21,10 @@ const online = readdirSync("dist/assets")
 assert.equal(typeof tailorUpper, "function");
 for (const code of [online, offline]) {
   for (const marker of [
+    "super-a-engineering",
+    "工程评审",
+    "eg-paper",
+    "PDFWorker",
     studioEdition,
     "super-a.language",
     "super-a.appearance",
@@ -95,4 +99,9 @@ for (const file of ["p24", "p25", "p26", "p28", "p29", "p30", "p47-w", "p47-y"])
     "Web reference " + file,
   );
 }
+const reviewFont=readFileSync("src/engineering/fonts/ReviewSC.woff");
+assert.ok(offline.includes(reviewFont.toString("base64")), "Missing offline engineering font");
+assert.ok(readdirSync("dist/assets").some(name=>name.startsWith("ReviewSC-") &&
+  digest(readFileSync(join("dist/assets",name)))===digest(reviewFont)), "Online PDF font mismatch");
+assert.ok(offline.includes("SUPER A PDF"),"Missing local PDF renderer");
 console.log("Verified online and single-file releases", version);
